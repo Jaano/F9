@@ -1,0 +1,1079 @@
+schema = 3
+name = "F9 Gold"
+author = "jaano"
+
+[font]
+allow_user_override = true
+
+[chrome]
+style = "f9"
+procedural_box_drawing = true
+button_shadows = false
+graphical_controls = true
+graphical_scrollbars = true
+thin_panel_top = false
+pixel_art_scaling = false
+
+[colors.ui.Clock]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui.CommandLine]
+fg = "#F5F0E7"
+bg = "#0B1426"
+
+[colors.ui."CommandLine.Prefix"]
+fg = "#F4CC78"
+bg = "#0B1426"
+
+[colors.ui."CommandLine.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."CommandLine.UserScreen"]
+fg = "#F5F0E7"
+bg = "#0B1426"
+
+[colors.ui."Dialog.Box"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Dialog.Box.Title"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Box.Title.Highlight"]
+fg = "#FFF5DB"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Button"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Button.Highlight"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Button.Highlight.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.Button.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.Combo"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Combo.Arrows"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Combo.Arrows.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.Arrows.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Dialog.Combo.Box"]
+fg = "#395477"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.GrayText"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.GrayText.Selected"]
+fg = "#ABBCD5"
+bg = "#285078"
+
+[colors.ui."Dialog.Combo.Highlight"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.Highlight.Selected"]
+fg = "#F4CC78"
+bg = "#285078"
+
+[colors.ui."Dialog.Combo.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Dialog.Combo.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Dialog.Combo.Text.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Dialog.Combo.Title"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Dialog.DefaultButton"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.DefaultButton.Highlight"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.DefaultButton.Highlight.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.DefaultButton.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.Edit"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Edit.Disabled"]
+fg = "#ABBCD5"
+bg = "#102038"
+
+[colors.ui."Dialog.Edit.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Dialog.Edit.Unchanged"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Dialog.List"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Arrows"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Arrows.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Arrows.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.List.Box"]
+fg = "#395477"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.List.GrayText"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Dialog.List.GrayText.Selected"]
+fg = "#2B2013"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.List.Highlight"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Highlight.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.List.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.List.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Dialog.List.Text.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Dialog.List.Title"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Dialog.OverflowArrow"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Dialog.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Dialog.Text.Highlight"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Diff.Added"]
+fg = "#F5F0E7"
+bg = "#1D5F41"
+
+[colors.ui."Diff.Changed"]
+fg = "#F5F0E7"
+bg = "#5E552D"
+
+[colors.ui."Diff.Changed.Inline"]
+fg = "#F5F0E7"
+bg = "#8D711D"
+
+[colors.ui."Diff.Removed"]
+fg = "#F5F0E7"
+bg = "#682837"
+
+[colors.ui."Editor.Clock"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Editor.LineNumber"]
+fg = "#ABBCD5"
+bg = "#1B3555"
+
+[colors.ui."Editor.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Editor.Status"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Editor.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Editor.Text.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."HMenu.Highlight"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."HMenu.Highlight.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."HMenu.Text"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."HMenu.Text.Selected"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Help.Box"]
+fg = "#395477"
+bg = "#132846"
+
+[colors.ui."Help.Box.Title"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Help.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Help.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Help.Text.Highlight"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Help.Topic"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Help.Topic.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Keybar.Background"]
+fg = "#ABBCD5"
+bg = "#0B1426"
+
+[colors.ui."Keybar.Num"]
+fg = "#F4CC78"
+bg = "#0B1426"
+
+[colors.ui."Keybar.Text"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Menu.Arrows"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Menu.Arrows.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Menu.Arrows.Selected"]
+fg = "#F4CC78"
+bg = "#285078"
+
+[colors.ui."Menu.Box"]
+fg = "#395477"
+bg = "#132846"
+
+[colors.ui."Menu.GrayText"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Menu.GrayText.Selected"]
+fg = "#ABBCD5"
+bg = "#285078"
+
+[colors.ui."Menu.Highlight"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Menu.Highlight.Selected"]
+fg = "#F4CC78"
+bg = "#285078"
+
+[colors.ui."Menu.Prefix"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Menu.Prefix.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Menu.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Menu.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Menu.Text.Disabled"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Menu.Text.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."Menu.Title"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Not.Used"]
+fg = "#0B1426"
+bg = "#0B1426"
+
+[colors.ui."Panel.Box"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Panel.DragText"]
+fg = "#231A0D"
+bg = "#F4CC78"
+
+[colors.ui."Panel.Info.Selected"]
+fg = "#F8D38B"
+bg = "#132846"
+
+[colors.ui."Panel.Info.Total"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Panel.ScreensNumber"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Panel.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Panel.Text.Highlight"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Panel.Text.Info"]
+fg = "#ABBCD5"
+bg = "#132846"
+
+[colors.ui."Panel.Title"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Panel.Title.Column"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Panel.Title.Selected"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Viewer.Arrows"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Viewer.Clock"]
+fg = "#F4CC78"
+bg = "#1B3555"
+
+[colors.ui."Viewer.Scrollbar"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.ui."Viewer.Status"]
+fg = "#F5F0E7"
+bg = "#1B3555"
+
+[colors.ui."Viewer.Text"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.ui."Viewer.Text.Selected"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.ui."WarnDialog.Box"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Box.Title"]
+fg = "#FFF3F2"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Box.Title.Highlight"]
+fg = "#FFC1B6"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Button"]
+fg = "#FFF3F2"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Button.Highlight"]
+fg = "#FFC1B6"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Button.Highlight.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Button.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Combo"]
+fg = "#FFF3F2"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Combo.Arrows"]
+fg = "#FFC1B6"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Combo.Arrows.Disabled"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.Arrows.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Combo.Box"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.Disabled"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.GrayText"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.GrayText.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Combo.Highlight"]
+fg = "#FFC1B6"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.Highlight.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Combo.Scrollbar"]
+fg = "#FFC1B6"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Combo.Text"]
+fg = "#FFF3F2"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Combo.Text.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Combo.Title"]
+fg = "#FFF3F2"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.DefaultButton"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.DefaultButton.Highlight"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.DefaultButton.Highlight.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.DefaultButton.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Disabled"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Edit"]
+fg = "#FFF3F2"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Edit.Disabled"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Edit.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.Edit.Unchanged"]
+fg = "#FFC1B6"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.List"]
+fg = "#FFF3F2"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Arrows"]
+fg = "#FFC1B6"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Arrows.Disabled"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Arrows.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.List.Box"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Disabled"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.GrayText"]
+fg = "#D68788"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.GrayText.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.List.Highlight"]
+fg = "#FFC1B6"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Highlight.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.List.Scrollbar"]
+fg = "#FFC1B6"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.List.Text"]
+fg = "#FFF3F2"
+bg = "#422234"
+
+[colors.ui."WarnDialog.List.Text.Selected"]
+fg = "#2E121B"
+bg = "#FFC1B6"
+
+[colors.ui."WarnDialog.List.Title"]
+fg = "#FFF3F2"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.OverflowArrow"]
+fg = "#FFC1B6"
+bg = "#512A3E"
+
+[colors.ui."WarnDialog.Text"]
+fg = "#FFF3F2"
+bg = "#422234"
+
+[colors.ui."WarnDialog.Text.Highlight"]
+fg = "#FFC1B6"
+bg = "#422234"
+
+[colors.syntax."Syntax.Attribute"]
+fg = "#F9B8ED"
+bg = "#132846"
+
+[colors.syntax."Syntax.Comment"]
+fg = "#8BA2C0"
+bg = "#132846"
+
+[colors.syntax."Syntax.Constant"]
+fg = "#FFD08F"
+bg = "#132846"
+
+[colors.syntax."Syntax.Directive"]
+fg = "#DBCBFF"
+bg = "#132846"
+
+[colors.syntax."Syntax.Error"]
+fg = "#FF9B9B"
+bg = "#132846"
+
+[colors.syntax."Syntax.Function"]
+fg = "#ADCAFF"
+bg = "#132846"
+
+[colors.syntax."Syntax.Identifier"]
+fg = "#F5F0E7"
+bg = "#132846"
+
+[colors.syntax."Syntax.Keyword"]
+fg = "#F4CC78"
+bg = "#132846"
+
+[colors.syntax."Syntax.Number"]
+fg = "#FFBE9C"
+bg = "#132846"
+
+[colors.syntax."Syntax.Operator"]
+fg = "#F8D38B"
+bg = "#132846"
+
+[colors.syntax."Syntax.PairMatch"]
+fg = "#FFF5DB"
+bg = "#285078"
+
+[colors.syntax."Syntax.String"]
+fg = "#A0E2C3"
+bg = "#132846"
+
+[colors.syntax."Syntax.Type"]
+fg = "#A5F0EA"
+bg = "#132846"
+
+[[highlights.rules]]
+name = "Default"
+enabled = true
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = true
+include_attributes = 0
+exclude_attributes = 0
+mark = ""
+indent = 0
+mark_inherit = true
+mark_add = false
+normal_fg = "#F5F0E7"
+normal_bg = "#132846"
+selected_fg = "#F8D38B"
+selected_bg = "#203A58"
+cursor_fg = "#FFF5DB"
+cursor_bg = "#285078"
+selected_cursor_fg = "#2B2013"
+selected_cursor_bg = "#F4CC78"
+
+[[highlights.rules]]
+name = "Broken (stale symlinks)"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 2097152
+exclude_attributes = 0
+mark = "!"
+indent = 0
+normal_fg = "#FF9B9B"
+cursor_fg = "#FFA7A7"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Symlinks to dirs"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 1040
+exclude_attributes = 0
+mark = "~"
+indent = 0
+normal_fg = "#A5F0EA"
+cursor_fg = "#A5F0EA"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Symlinks to files"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 1024
+exclude_attributes = 16
+mark = "@"
+indent = 0
+normal_fg = "#B6D7FF"
+cursor_fg = "#B6D7FF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Character device"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 8388608
+exclude_attributes = 0
+mark = "-"
+indent = 0
+normal_fg = "#ABB5FF"
+cursor_fg = "#B1BAFF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Block device"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 64
+exclude_attributes = 0
+mark = "+"
+indent = 0
+normal_fg = "#B8C6FF"
+cursor_fg = "#B8C6FF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "FIFO (pipe)"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 16777216
+exclude_attributes = 0
+mark = "|"
+indent = 0
+normal_fg = "#C3A8FF"
+cursor_fg = "#CAB2FF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Socket"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 33554432
+exclude_attributes = 0
+mark = "="
+indent = 0
+normal_fg = "#D9B6FF"
+cursor_fg = "#D9B6FF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Special for skip highlight"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 4195328
+exclude_attributes = 0
+mark = ""
+indent = 0
+normal_fg = "#AFE9BD"
+cursor_fg = "#AFE9BD"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Executable files"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = true
+include_attributes = 4194304
+exclude_attributes = 16
+mark = "*"
+indent = 0
+normal_fg = "#9CE8BB"
+cursor_fg = "#9CE8BB"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Hidden files"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 2
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#ACB7D4"
+cursor_fg = "#B4BED8"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Hidden dirs"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 18
+exclude_attributes = 0
+mark = "/"
+indent = 0
+normal_fg = "#ADC0DF"
+cursor_fg = "#ADC0DF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Dirs"
+mask = "*|.."
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 16
+exclude_attributes = 0
+mark = "/"
+indent = 0
+normal_fg = "#B6E9FF"
+cursor_fg = "#B6E9FF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Parent dir"
+mask = ".."
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 16
+exclude_attributes = 0
+mark = "/"
+indent = 0
+normal_fg = "#ADBDDE"
+cursor_fg = "#AFBFDF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "System"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = true
+include_attributes = 4
+exclude_attributes = 0
+mark = "☼"
+indent = 0
+normal_fg = "#D0BCDD"
+cursor_fg = "#D0BCDD"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Hardlinks > 1"
+mask = "*"
+ignore_mask = true
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 134217728
+exclude_attributes = 16
+mark = "«"
+indent = 0
+normal_fg = "#A5DEE8"
+cursor_fg = "#A5DEE8"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Scripts"
+mask = "<exec>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#ABEBA3"
+cursor_fg = "#ABEBA3"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Shared"
+mask = "<shared>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#89DDAA"
+cursor_fg = "#89DDAA"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Source"
+mask = "<src>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#B9D2FF"
+cursor_fg = "#B9D2FF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Image"
+mask = "<pic>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#DBCBFF"
+cursor_fg = "#DBCBFF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Model"
+mask = "<3d>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#FFBE9C"
+cursor_fg = "#FFBE9C"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Archives"
+mask = "<arc>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#F9B8ED"
+cursor_fg = "#F9B8ED"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Temporary"
+mask = "<temp>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#DCC3A9"
+cursor_fg = "#DCC3A9"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Sound"
+mask = "<sound>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = "♪"
+indent = 0
+normal_fg = "#8FDFDF"
+cursor_fg = "#8FDFDF"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Video"
+mask = "<video>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#FFD08F"
+cursor_fg = "#FFD08F"
+selected_fg = "#F8D38B"
+
+[[highlights.rules]]
+name = "Text files"
+mask = "<doc>"
+ignore_mask = false
+mask_ignore_case = true
+continue_processing = false
+include_attributes = 0
+exclude_attributes = 16
+mark = ""
+indent = 0
+normal_fg = "#F4F2E9"
+cursor_fg = "#F4F2E9"
+selected_fg = "#F8D38B"

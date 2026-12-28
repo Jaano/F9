@@ -1,0 +1,59 @@
+# cargo-deny policy for F9 (licensed under GPL-3.0-or-later)
+[graph]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+all-features = false
+
+[advisories]
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+# F9's own GPL crates are exempt; a copyleft dependency still fails.
+private = { ignore = true }
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "Unlicense",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+# Duplicates that only new upstream releases can remove, each with the crate that holds it back.
+skip = [
+    { crate = "base64@0.22", reason = "alacritty_terminal 0.26" },
+    { crate = "cfg_aliases@0.1", reason = "portable-pty 0.9, through nix 0.28" },
+    { crate = "getrandom@0.2", reason = "ring 0.17" },
+    { crate = "hashbrown@0.14", reason = "dashmap 6, used by russh-sftp and gix" },
+    { crate = "hashbrown@0.16", reason = "gix 0.91, through clru" },
+    { crate = "lock_api@0.4", reason = "alacritty_terminal 0.26 and dashmap 6; gix 0.91 is on 0.5" },
+    { crate = "nix@0.28", reason = "portable-pty 0.9" },
+    { crate = "parking_lot@0.12", reason = "alacritty_terminal 0.26; gix 0.91 is on 0.13" },
+    { crate = "parking_lot_core@0.9", reason = "dashmap 6 and parking_lot 0.12" },
+    { crate = "syn@3", reason = "async-trait, displaydoc and futures-macro moved ahead of the rest" },
+    { crate = "thiserror@1", reason = "portable-pty 0.9, through filedescriptor" },
+    { crate = "thiserror-impl@1", reason = "portable-pty 0.9, through filedescriptor" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

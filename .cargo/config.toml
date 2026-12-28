@@ -1,0 +1,5 @@
+[env]
+# Keep a single consistent macOS deployment target across `cargo test`, `cargo clippy`,
+# `cargo bench`, and app bundle builds so C/C++ sys crates (arborium, aws-lc-sys, ring, zstd-sys)
+# never rebuild when switching between Cargo CLI commands and app bundle builds.
+MACOSX_DEPLOYMENT_TARGET = "14.0"

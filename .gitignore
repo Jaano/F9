@@ -1,0 +1,50 @@
+# Rust / Cargo
+# Note: Cargo.lock is intentionally tracked for reproducible application builds and cargo-deny audits.
+target/
+**/*.rs.bk
+cargo-timing*.html
+*.profraw
+*.profdata
+lcov.info
+
+# Swift / SwiftPM / Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcframework/
+*.dSYM/
+*.dSYM.zip
+*.hmap
+*.moved-aside
+*.xcuserstate
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# macOS App & Packaging Outputs (native builds live under target/)
+dist/
+*.app/
+*.dmg
+
+# Local Signing & Environment Overrides
+.env
+.env.local
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# macOS Finder / System Files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Editors & IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

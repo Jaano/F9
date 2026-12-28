@@ -1,0 +1,125 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/f9-contracts",
+    "crates/f9-platform",
+    "crates/f9-sudo-helper",
+    "crates/f9-core",
+    "crates/f9-tui",
+    "crates/f9-mod-localfs",
+    "crates/f9-mod-arc",
+    "crates/f9-mod-netfs",
+    "crates/f9-mod-tasks",
+    "crates/f9-mod-terminal",
+    "crates/f9-mod-doc",
+    "crates/f9-syntax-grammars",
+    "crates/f9-mod-openwith",
+    "crates/f9-app",
+    "crates/f9-ffi",
+]
+
+[workspace.package]
+version = "0.1.0-beta"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_extern_crates = "warn"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+assert_is_empty = "allow"
+
+[workspace.dependencies]
+# Internal workspace crates
+f9-app = { path = "crates/f9-app" }
+f9-contracts = { path = "crates/f9-contracts" }
+f9-platform = { path = "crates/f9-platform" }
+f9-sudo-helper = { path = "crates/f9-sudo-helper" }
+f9-core = { path = "crates/f9-core" }
+f9-tui = { path = "crates/f9-tui" }
+f9-mod-localfs = { path = "crates/f9-mod-localfs" }
+f9-mod-arc = { path = "crates/f9-mod-arc" }
+f9-mod-netfs = { path = "crates/f9-mod-netfs" }
+f9-mod-tasks = { path = "crates/f9-mod-tasks" }
+f9-mod-terminal = { path = "crates/f9-mod-terminal" }
+f9-mod-doc = { path = "crates/f9-mod-doc" }
+f9-syntax-grammars = { path = "crates/f9-syntax-grammars" }
+f9-mod-openwith = { path = "crates/f9-mod-openwith" }
+
+# Third-party crates (strict default-features = false hygiene)
+adb_client = { version = "4", default-features = false }
+aho-corasick = { version = "1", default-features = false, features = ["perf-literal", "std"] }
+alacritty_terminal = { version = "0.26", default-features = false }
+arborium = { version = "2", default-features = false, features = ["lang-rust", "lang-c", "lang-cpp", "lang-json", "lang-toml", "lang-python", "lang-swift", "lang-bash", "lang-markdown", "lang-javascript", "lang-typescript", "lang-yaml", "lang-html", "lang-css", "lang-go", "lang-java", "lang-sql", "lang-xml", "lang-make", "lang-ini"] }
+bytes = { version = "1", default-features = false, features = ["std"] }
+compact_str = { version = "0.9", default-features = false, features = ["serde"] }
+crop = { version = "0.4", default-features = false }
+chardetng = { version = "0.1", default-features = false }
+encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+fluent-bundle = { version = "0.16", default-features = false }
+gix = { version = "0.91", default-features = false, features = ["revision", "sha1", "status"] }
+globset = { version = "0.4", default-features = false }
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+libc = { version = "0.2", default-features = false, features = ["std"] }
+core-foundation = { version = "0.10", default-features = false }
+security-framework = { version = "3", default-features = false }
+memchr = { version = "2", default-features = false, features = ["std"] }
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+portable-pty = { version = "0.9", default-features = false }
+proptest = { version = "1", default-features = false, features = ["std"] }
+rayon = { version = "1", default-features = false }
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl", "unicode-bool"] }
+http-body = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+roxmltree = { version = "0.21", default-features = false, features = ["std"] }
+percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
+russh = { version = "0.66", default-features = false, features = ["ring", "rsa", "key-ecdsa", "key-encryption", "hash-sha1", "kex-dh", "kex-ecdh", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm"] }
+russh-sftp = { version = "4", default-features = false }
+rustls-platform-verifier = "0.7"
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress", "util"] }
+similar = { version = "2", default-features = false, features = ["text", "inline"] }
+suppaftp = { version = "13", default-features = false, features = ["tokio", "tokio-rustls-ring"] }
+tar = { version = "0.4", default-features = false }
+thiserror = { version = "2", default-features = false, features = ["std"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util", "process"] }
+tokio-util = { version = "0.7", default-features = false }
+toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
+unic-langid = { version = "0.9", default-features = false }
+url = { version = "2", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate", "zstd"] }
+zstd = { version = "0.14", default-features = false }
+
+# Cargo build-loop tuning hypotheses (validated via `cargo build --timings`):
+# - split-debuginfo = "unpacked" avoids slow dsymutil runs during local macOS incremental builds.
+# - opt-level = 2 for third-party deps keeps tests/prototypes fast while workspace crates stay quick to rebuild.
+[profile.dev]
+split-debuginfo = "unpacked"
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+#lto = "thin"
+#strip = "symbols"
+opt-level = 3
+panic = "abort"
+codegen-units = 1
+strip = true
+lto = true

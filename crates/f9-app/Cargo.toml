@@ -1,0 +1,29 @@
+[package]
+name = "f9-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+f9-contracts.workspace = true
+f9-core.workspace = true
+f9-platform.workspace = true
+f9-tui.workspace = true
+f9-mod-localfs.workspace = true
+f9-mod-arc.workspace = true
+f9-mod-netfs.workspace = true
+f9-mod-tasks.workspace = true
+f9-mod-terminal.workspace = true
+f9-mod-doc.workspace = true
+f9-mod-openwith.workspace = true
+f9-sudo-helper.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio-util.workspace = true
+
+[lints]
+workspace = true

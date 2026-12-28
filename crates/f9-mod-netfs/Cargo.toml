@@ -1,0 +1,27 @@
+[package]
+name = "f9-mod-netfs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+f9-contracts.workspace = true
+f9-platform.workspace = true
+adb_client.workspace = true
+bytes.workspace = true
+http-body.workspace = true
+percent-encoding.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+russh.workspace = true
+russh-sftp.workspace = true
+rustls-platform-verifier.workspace = true
+suppaftp.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true
