@@ -172,6 +172,7 @@ impl F9Runtime {
                 self.run_shell_command_in_terminal(&cmd);
             } else if self.open_document(&path, DocumentMode::Viewer, None) {
                 self.documents.set_source(active);
+                self.docs(|d, cx| d.record_view_history(cx, path.display().to_string()));
             }
         }
     }

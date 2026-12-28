@@ -35,7 +35,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 pub use background::Waits;
 use background::{Lane, StopWhenCancelled, status};

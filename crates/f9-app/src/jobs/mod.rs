@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use f9_core::{
     Answer, ConflictAnswer, ExistingPolicy, FailureChoice, JobReport, JobSlot, Node,

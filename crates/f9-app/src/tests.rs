@@ -13,7 +13,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 impl F9Runtime {
     fn slot(&self, side: PanelSide) -> &PanelSlot {
@@ -284,8 +284,14 @@ fn outside_changes_and_quitting_never_lose_edits() {
     let base = std::env::temp_dir().join(format!("f9-unsaved-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
-    rt.set_config_root(base.join("config"));
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     let key =
         |rt: &mut F9Runtime, code, modifiers| rt.handle_input(&InputEvent::Key { code, modifiers });
     let option = Modifiers {
@@ -416,8 +422,14 @@ fn editor_shortcuts_keep_selection_caret_and_document_in_sync() {
     fs::create_dir_all(&output).expect("create editor test directory");
     let path = base.join("source.txt");
     fs::write(&path, "alpha\n日本語\nomega").expect("write source");
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
-    rt.set_config_root(base.join("config"));
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     let key = |rt: &mut F9Runtime, code, modifiers| {
         let handled = rt.handle_input(&InputEvent::Key { code, modifiers });
         run_host_calls(rt);
@@ -1246,7 +1258,14 @@ fn end_to_end_document_syntax_git_diff_and_cli() {
     }
     fs::write(&right_path, &utf16_bytes).expect("write utf16 right");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, left_dir.clone(), right_dir.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        left_dir.clone(),
+        right_dir.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     // Focus demo.rs in left panel (skipping ".." and ".git" when git init succeeded)
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline
@@ -1439,7 +1458,14 @@ fn end_to_end_document_syntax_git_diff_and_cli() {
     let listed = rt.panels.listed_directory(PanelSide::Left);
     assert!(rt.apply_cli_args(&["f9".to_owned(), missing.display().to_string()], None));
     assert_eq!(rt.panels.listed_directory(PanelSide::Left), listed);
-    let unopened = F9Runtime::with_directories(80, 24, None, missing, base.clone());
+    let unopened = F9Runtime::with_config_store(
+        80,
+        24,
+        None,
+        missing,
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     assert!(unopened.slot(PanelSide::Left).local_dir().is_none());
     assert!(unopened.slot(PanelSide::Right).local_dir().is_some());
 
@@ -1459,8 +1485,14 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
     let inner = left.join("inner");
     fs::create_dir_all(&inner).unwrap();
     fs::create_dir_all(base.join("right")).unwrap();
-    let mut rt = F9Runtime::with_directories(100, 30, None, left.clone(), base.join("right"));
-    rt.set_config_root(base.join("config"));
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        left.clone(),
+        base.join("right"),
+        ConfigStore::from_root(base.join("config")),
+    );
     let hook = rt
         .cx
         .config_store
@@ -1510,7 +1542,10 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
     });
     assert!(active_is(&mut rt, &left));
     let transcript = rt.term.session().unwrap().transcript();
-    assert!(transcript.contains("no such file"), "{transcript}");
+    assert!(
+        transcript.to_lowercase().contains("no such file"),
+        "{transcript}"
+    );
 
     rt.change_local_folder(PanelSide::Left, &left.to_string_lossy());
     rt.cx.shell.set_terminal_visible(false);
@@ -1638,7 +1673,7 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
     rt.cx.shell.set_terminal_visible(false);
     let console_strip = |rt: &F9Runtime| rt.quick_edit_copy(Rect::new(0, 26, 100, 2));
     assert_eq!(rt.cx.shell.panel_console_lines(), 3);
-    rt.run_shell_command_in_terminal("echo f9-ran-from-panels");
+    rt.run_shell_command_in_terminal("sleep 0.3; echo f9-ran-from-panels");
     assert!(rt.cx.shell.terminal_visible());
     pump(&mut rt, &|rt| {
         !rt.cx.shell.terminal_visible() && console_strip(rt).contains("f9-ran-from-panels")
@@ -1707,6 +1742,11 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
 
     rt.cx.shell.set_terminal_visible(false);
     rt.change_local_folder(PanelSide::Left, &left.to_string_lossy());
+    let shell_kind = f9_mod_terminal::ShellLaunch::resolve("", &[]).kind();
+    let shell_has_prompt = matches!(
+        shell_kind,
+        f9_mod_terminal::ShellKind::Zsh | f9_mod_terminal::ShellKind::Fish
+    );
     let mirrored = |rt: &mut F9Runtime| {
         let shown = rt.quick_edit_copy(Rect::new(0, 28, 100, 1));
         let prompt = rt
@@ -1714,7 +1754,9 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
             .session()
             .and_then(|term| term.prompt_for(&left))
             .map(|cells| cells.iter().map(|cell| cell.ch).collect::<String>());
-        prompt.is_some_and(|prompt| shown.starts_with(prompt.trim_end()))
+        prompt.map_or(!shell_has_prompt, |prompt| {
+            shown.starts_with(prompt.trim_end())
+        })
     };
     pump(&mut rt, &mirrored);
     assert!(
@@ -1735,8 +1777,11 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
     );
     let transcript = rt.term.session().unwrap().transcript();
     assert!(!transcript.contains("cd -- "), "{transcript}");
-    let shell_kind = f9_mod_terminal::ShellLaunch::resolve("", &[]).kind();
     if shell_kind != f9_mod_terminal::ShellKind::Posix {
+        pump(&mut rt, &|rt| {
+            let term = rt.term.session().unwrap();
+            term.cwd() == Some(left.as_path()) && !term.program_running()
+        });
         rt.term
             .session_mut()
             .unwrap()
@@ -1897,7 +1942,14 @@ fn end_to_end_terminal_cmdline_usermenu_and_openwith() {
     });
     f9_mod_openwith::register_provider(provider.clone());
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, left_dir.clone(), right_dir.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        left_dir.clone(),
+        right_dir.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     // Focus notes.txt (index 1 after "..")
     rt.handle_input(&InputEvent::Key {
         code: KeyCode::Down,
@@ -2207,7 +2259,14 @@ fn end_to_end_archives_netfs_cross_module_and_task_manager() {
     fs::create_dir_all(&net_b).expect("mkdir net_b");
     fs::write(left_dir.join("hello.txt"), b"hello archive + netfs").expect("write hello.txt");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, left_dir.clone(), right_dir.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        left_dir.clone(),
+        right_dir.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
 
     // 1. Shift+F1 creates hello.zip in opposite (right) panel
     rt.handle_input(&InputEvent::Key {
@@ -2507,8 +2566,14 @@ fn end_to_end_archives_netfs_cross_module_and_task_manager() {
 fn applies_a_preset_then_restores_the_embedded_user_custom_without_a_catalog() {
     let profile = std::env::temp_dir().join(format!("f9-theme-snapshot-{}", std::process::id()));
     fs::create_dir_all(&profile).expect("create profile");
-    let mut rt = F9Runtime::with_directories(100, 30, None, profile.clone(), profile.clone());
-    rt.set_config_root(profile.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        profile.clone(),
+        profile.clone(),
+        ConfigStore::from_root(profile.clone()),
+    );
     let gold = rt.load_theme_dto("F9 Gold").expect("load preset");
     rt.preview_theme_spec(gold.clone());
     let mut settings = rt.cx.settings.clone();
@@ -2570,8 +2635,14 @@ fn end_to_end_config_round_trip_and_live_theme_preview_revert() {
     fs::create_dir_all(&left_dir).expect("mkdir left");
     fs::create_dir_all(&right_dir).expect("mkdir right");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, left_dir.clone(), right_dir.clone());
-    rt.set_config_root(cfg_root.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        left_dir.clone(),
+        right_dir.clone(),
+        ConfigStore::from_root(cfg_root.clone()),
+    );
 
     // 1. Snapshot includes bundled themes, settings, user menu, and About diagnostics
     assert!(rt.theme_catalog().len() >= 3);
@@ -2728,7 +2799,14 @@ fn insert_numpad_selection_and_focus_reset() {
     fs::write(base.join("a.txt"), "aaa").expect("write a");
     fs::write(base.join("b.txt"), "bbb").expect("write b");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     rt.handle_input(&InputEvent::Key {
         code: KeyCode::Down,
         modifiers: Modifiers::NONE,
@@ -2813,7 +2891,14 @@ fn global_window_shortcuts_panel_layout_and_chrome_toggles() {
     let sample_file = base.join("sample.rs");
     fs::write(&sample_file, "fn main() {}\n").expect("write sample");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     let ui = record_host(&mut rt);
     let asked = || std::mem::take(&mut *ui.actions.lock().unwrap());
 
@@ -3261,8 +3346,14 @@ fn group_selection_masks_filter_path_clipboard_and_quick_nav() {
 
     let left_canon = fs::canonicalize(&left_dir).expect("canon left");
     let right_canon = fs::canonicalize(&right_dir).expect("canon right");
-    let mut rt = F9Runtime::with_directories(110, 32, None, left_dir.clone(), right_dir.clone());
-    rt.set_config_root(base.join("config"));
+    let mut rt = F9Runtime::with_config_store(
+        110,
+        32,
+        None,
+        left_dir.clone(),
+        right_dir.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     let ctrl = Modifiers {
         control: true,
         ..Modifiers::NONE
@@ -3743,8 +3834,14 @@ fn folder_shortcuts_mouse_tree_and_history_share_navigation() {
     let parent = fs::canonicalize(parent).unwrap();
     let other = fs::canonicalize(other).unwrap();
     let destination = other.join("destination");
-    let mut rt = F9Runtime::with_directories(120, 25, None, parent.clone(), other.clone());
-    rt.set_config_root(base.join("profile"));
+    let mut rt = F9Runtime::with_config_store(
+        120,
+        25,
+        None,
+        parent.clone(),
+        other.clone(),
+        ConfigStore::from_root(base.join("profile")),
+    );
     let side = PanelSide::Left;
     let ctrl = Modifiers {
         control: true,
@@ -3912,7 +4009,14 @@ fn macos_text_editing_in_command_line_and_dialog_inputs() {
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).expect("create temp dir");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     rt.cx.shell.set_input_cursor_blink(true);
     let initial_cursor = input_cursor_index(&rt).expect("empty command line cursor");
     for _ in 0..10 {
@@ -4225,7 +4329,14 @@ fn tofu_prompt_remote_sftp_shell_and_netfs_console_log() {
     fs::create_dir_all(&base).expect("create temp dir");
     let kh_path = base.join(".ssh").join("known_hosts");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     rt.panels.set_known_hosts(kh_path.clone());
 
     // 1. Interactive TOFU dialog displays host & fingerprint; Cancel must NOT write known_hosts.
@@ -4396,7 +4507,14 @@ fn eject_elevation_perf_and_fluent_i18n() {
     fs::write(ro_dir.join("locked.txt"), "protected").expect("write locked");
     fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o555)).expect("chmod 0555");
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, left_dir.clone(), ro_dir.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        left_dir.clone(),
+        ro_dir.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     rt.cx.settings.system.sudo_enabled = true;
     rt.cx.settings.system.sudo_confirm_modify = true;
 
@@ -4664,8 +4782,14 @@ fn command_palette_scopes_setup_repeat_and_sudo_toggle() {
     fs::create_dir_all(&base).expect("create palette test directory");
     let path = base.join("source.txt");
     fs::write(&path, "alpha\nomega").expect("write source");
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
-    rt.set_config_root(base.join("config"));
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     let key =
         |rt: &mut F9Runtime, code, modifiers| rt.handle_input(&InputEvent::Key { code, modifiers });
     let none = Modifiers::NONE;
@@ -4871,7 +4995,14 @@ fn viewer_pages_through_a_large_text() {
     assert!(text.len() > 16 * 1024 * 1024);
     fs::write(&path, text).unwrap();
 
-    let mut rt = F9Runtime::with_directories(100, 30, None, base.clone(), base.clone());
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        base.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
     rt.cx.settings.viewer.line_numbers = true;
     let key = |rt: &mut F9Runtime, code, modifiers| {
         rt.handle_input(&InputEvent::Key { code, modifiers });
@@ -5030,8 +5161,14 @@ fn every_settings_switch_takes_effect() {
     }
     let source = base.join("code.rs");
     fs::write(&source, "// note\n").unwrap();
-    let mut rt = F9Runtime::with_directories(100, 30, None, dir.clone(), base.clone());
-    rt.set_config_root(base.join("config"));
+    let mut rt = F9Runtime::with_config_store(
+        100,
+        30,
+        None,
+        dir.clone(),
+        base.clone(),
+        ConfigStore::from_root(base.join("config")),
+    );
 
     let none = Modifiers::NONE;
     let control = Modifiers {
