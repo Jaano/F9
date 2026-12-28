@@ -71,6 +71,8 @@ jobs:
           merge-multiple: true
       - name: Publish the DMGs and their checksums
         run: |
+          # The artifacts keep the folders the files were built in.
+          find . -mindepth 2 -name 'f9-*.dmg' -exec mv {} . \;
           sha256sum f9-*.dmg > SHA256SUMS.txt
           files=(f9-*.dmg SHA256SUMS.txt)
           # A release made by hand keeps its title and notes.
