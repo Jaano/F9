@@ -205,19 +205,15 @@ struct Job<O> {
 #[derive(Debug)]
 pub struct JobSlot<O> {
     job: Option<Job<O>>,
-    /// How long a new or answered job may run before its progress is shown.
-    grace: Duration,
+}
+
+impl<O> Default for JobSlot<O> {
+    fn default() -> Self {
+        Self { job: None }
+    }
 }
 
 impl<O: Send + 'static> JobSlot<O> {
-    pub const fn new(grace: Duration) -> Self {
-        Self { job: None, grace }
-    }
-
-    pub const fn set_grace(&mut self, grace: Duration) {
-        self.grace = grace;
-    }
-
     /// Starts `work`, unless a job is still running.
     pub fn start(
         &mut self,
@@ -243,10 +239,10 @@ impl<O: Send + 'static> JobSlot<O> {
         Some(shared)
     }
 
-    /// Gives a quick job the chance to end or ask before anything shows it.
-    pub fn wait_briefly(&self) {
+    /// Gives a quick job up to `wait` to end or ask before anything shows it.
+    pub fn wait_briefly(&self, wait: Duration) {
         let start = Instant::now();
-        while start.elapsed() < self.grace
+        while start.elapsed() < wait
             && self.job.as_ref().is_some_and(|job| {
                 !job.task.wait(Duration::from_millis(2)) && job.shared.question().is_none()
             })
@@ -305,12 +301,12 @@ mod tests {
 
     #[test]
     fn one_job_at_a_time_asks_pauses_and_cancels() {
-        let mut slot: JobSlot<FailureChoice> = JobSlot::new(Duration::from_secs(5));
+        let mut slot: JobSlot<FailureChoice> = JobSlot::default();
         let shared = slot
             .start(job("Copy"), |shared| shared.failed("a", "locked"))
             .expect("free slot");
         assert!(slot.start(job("Move"), |_| FailureChoice::Cancel).is_none());
-        slot.wait_briefly();
+        slot.wait_briefly(Duration::from_secs(5));
         assert!(matches!(shared.question(), Some(Question::Failed { .. })));
         assert!(slot.take_finished().is_none());
         assert!(!slot.in_background() && !slot.is_elevated());
@@ -319,14 +315,13 @@ mod tests {
         assert!(slot.in_background() && slot.is_elevated());
 
         shared.answer(Answer::Failed(FailureChoice::Retry));
-        slot.wait_briefly();
+        slot.wait_briefly(Duration::from_secs(5));
         let (ended, result) = slot.take_finished().expect("finished");
         assert_eq!(ended.task_id, shared.task_id);
         assert_eq!(result, Ok(FailureChoice::Retry));
         assert!(slot.current().is_none() && shared.question().is_none());
 
         // A paused worker stays until it is resumed or cancelled, and so does a question.
-        slot.set_grace(Duration::ZERO);
         let shared = slot
             .start(job("Delete"), |shared| {
                 while !shared.paused.load(Ordering::Relaxed) {

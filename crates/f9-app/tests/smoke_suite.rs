@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use f9_app::{F9Runtime, HostCall, UiAction};
+use f9_app::{F9Runtime, Headless, HostCall, UiAction, Waits};
 use f9_contracts::{InputEvent, KeyCode, Modifiers};
-use f9_core::{FindQuery, SpotlightProvider, find_files};
+use f9_core::{ConfigStore, FindQuery, SpotlightProvider, find_files};
 use f9_mod_arc::{ArchiveFormat, create_archive};
 use f9_mod_doc::SparseByteBuffer;
 use f9_tui::{DocumentMode, PanelSide, Rect};
@@ -37,11 +37,15 @@ impl SmokeSandbox {
     }
 
     fn runtime(&self) -> F9Runtime {
-        let mut rt =
-            F9Runtime::with_directories(100, 30, None, self.left.clone(), self.right.clone());
-        rt.set_config_root(self.base.join("config"));
-        rt.set_job_grace_for_test(std::time::Duration::from_secs(8));
-        rt
+        F9Runtime::with_services(
+            100,
+            30,
+            None,
+            [self.left.clone(), self.right.clone()],
+            ConfigStore::from_root(self.base.join("config")),
+            Arc::new(Headless),
+            Waits::PATIENT,
+        )
     }
 }
 
@@ -152,16 +156,7 @@ fn smoke_0004_vt_shell() {
     send_text(&mut rt, "printf 'F9_SMOKE_0004_OK\\n'");
     send_key(&mut rt, KeyCode::Enter);
 
-    let mut saw_output = false;
-    for _ in 0..80 {
-        rt.step_frame();
-        if screen_text(&rt).contains("F9_SMOKE_0004_OK") {
-            saw_output = true;
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    assert!(saw_output, "Ctrl+O VT shell did not render command output");
+    step_until(&mut rt, |rt| screen_text(rt).contains("F9_SMOKE_0004_OK"));
 
     // Toggle back to dual panels with Ctrl+O
     send_mod_key(
@@ -261,14 +256,12 @@ fn smoke_000a_edit_file() {
 }
 
 fn pump_find_until_done(rt: &mut F9Runtime) -> String {
-    for _ in 0..200 {
-        rt.step_frame();
+    step_until(rt, |rt| {
         let snap = screen_text(rt);
-        if snap.contains("Completed") || snap.contains("Stopped") || snap.contains("Truncated") {
-            return snap;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        ["Completed", "Stopped", "Truncated"]
+            .iter()
+            .any(|end| snap.contains(end))
+    });
     screen_text(rt)
 }
 
@@ -990,13 +983,10 @@ fn smoke_batch_b_doc_hex_history_and_archive_dialog() {
     send_key(&mut rt, KeyCode::Enter);
     assert!(cfg_dir.join("history/command.toml").is_file());
     // The shell runs it; the panels return when it finishes.
-    for _ in 0..200 {
-        rt.step_frame();
-        if screen_text(&rt).contains("Palette") && screen_text(&rt).contains("Name") {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    step_until(&mut rt, |rt| {
+        let snap = screen_text(rt);
+        snap.contains("Palette") && snap.contains("Name")
+    });
 
     // 5. Shift+F1 Create Archive dialog
     send_key(&mut rt, KeyCode::Down); // notes.rs or patch.bin
@@ -1041,16 +1031,10 @@ fn smoke_batch_b_doc_hex_history_and_archive_dialog() {
     );
     send_text(&mut rt, &extracted.to_string_lossy());
     send_key(&mut rt, KeyCode::Enter);
-    let deadline = Instant::now() + std::time::Duration::from_secs(3);
-    while Instant::now() < deadline {
-        rt.step_frame();
-        if rt.status_message().contains("Extract Archive: completed") {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    step_until(&mut rt, |rt| {
+        rt.status_message().contains("Extract Archive: completed")
+    });
     assert!(fs::read_dir(&extracted).unwrap().next().is_some());
-    assert!(rt.status_message().contains("Extract Archive: completed"));
 
     send_mod_key(&mut rt, KeyCode::Function(4), shift);
     assert!(screen_text(&rt).contains("New File"));
@@ -1153,11 +1137,12 @@ fn smoke_batch_c_async_transfer_copy_and_theme_assets() {
 }
 
 fn step_until(rt: &mut F9Runtime, done: impl Fn(&F9Runtime) -> bool) {
-    for _ in 0..600 {
+    let deadline = Instant::now() + std::time::Duration::from_secs(8);
+    while Instant::now() < deadline {
+        rt.step_frame();
         if done(rt) {
             return;
         }
-        rt.step_frame();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     panic!("timed out: {}", screen_text(rt));
@@ -1260,6 +1245,9 @@ fn smoke_eacces_sudo_elevation_and_session_reuse() {
     // 3. Dropping runtime sends Shutdown and removes socket cleanly
     let sock_path = sock_record.lock().expect("lock").clone().expect("socket");
     drop(rt);
-    std::thread::sleep(Duration::from_millis(50));
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while sock_path.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(!sock_path.exists());
 }

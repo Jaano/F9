@@ -54,7 +54,7 @@ pub(crate) trait TaskOwner: Sized + 'static {
         work: impl FnOnce(&TaskContext<()>) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, &mut Context, Option<T>) + 'static,
     ) {
-        let grace = cx.task_grace;
+        let grace = cx.waits.task;
         self.run_task_waiting(cx, grace, lane, Some(status), work, done);
     }
 

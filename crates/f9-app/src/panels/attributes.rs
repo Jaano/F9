@@ -272,7 +272,7 @@ impl Panels {
             }
         });
         if !recurse {
-            task.wait(cx.task_grace);
+            task.wait(cx.waits.task);
         }
         self.attribute_job = Some(AttributeJob {
             id: f9_core::next_task_id(),

@@ -31,7 +31,7 @@ impl F9Runtime {
         let launch = self.cx.sudo.launch(ttl, Arc::clone(&self.cx.host));
         // No status dialog: the password prompt is the one place to cancel.
         self.run_task_waiting(
-            self.cx.task_grace,
+            self.cx.waits.task,
             Lane::Elevate,
             None,
             move |_| launch(),

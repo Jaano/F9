@@ -37,7 +37,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use background::{Lane, PASSIVE_GRACE, StopWhenCancelled, status};
+pub use background::Waits;
+use background::{Lane, StopWhenCancelled, status};
 use context::Context;
 use documents::{CopyOf, Documents};
 use elevated::{ElevatedWork, run_elevated};
@@ -317,7 +318,15 @@ impl F9Runtime {
     ) -> Self {
         let dirs = [left_dir, right_dir];
         let host = Arc::new(Headless);
-        Self::with_services(cols, rows, themes_dir, dirs, config_store, host)
+        Self::with_services(
+            cols,
+            rows,
+            themes_dir,
+            dirs,
+            config_store,
+            host,
+            Waits::default(),
+        )
     }
 
     /// The runtime of a hosting process, in the user's folders and profile.
@@ -336,6 +345,7 @@ impl F9Runtime {
             start_directories(),
             config_store,
             host,
+            Waits::default(),
         )
     }
 
@@ -349,6 +359,7 @@ impl F9Runtime {
         [left_dir, right_dir]: [PathBuf; 2],
         config_store: ConfigStore,
         host: Arc<dyn Host>,
+        waits: Waits,
     ) -> Self {
         let modules = vec![
             f9_mod_localfs::descriptor(),
@@ -420,7 +431,7 @@ impl F9Runtime {
             events: std::collections::VecDeque::new(),
             dirty_cache: Vec::new(),
             last_copied_text: None,
-            task_grace: background::GRACE,
+            waits,
             sites,
             associations,
             user_menu,
@@ -2155,11 +2166,6 @@ impl F9Runtime {
 
     fn poll_job(&mut self) {
         self.jobs_do(Jobs::poll);
-    }
-
-    #[doc(hidden)]
-    pub fn set_job_grace_for_test(&mut self, grace: Duration) {
-        self.jobs.set_grace(grace);
     }
 
     pub(crate) fn finish_job(&mut self, title: &str, outcome: JobOutcome) {

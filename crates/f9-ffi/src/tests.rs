@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use f9_app::F9Runtime;
+use f9_app::{F9Runtime, Waits};
 use f9_contracts::KeyCode;
 use f9_core::ConfigStore;
 
@@ -24,6 +24,7 @@ fn runtime(name: &str) -> (PathBuf, F9Runtime) {
         [base.clone(), base.clone()],
         ConfigStore::from_root(base.join("config")),
         Arc::new(SwiftHost),
+        Waits::PATIENT,
     );
     (base, rt)
 }

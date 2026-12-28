@@ -22,9 +22,6 @@ use crate::events::Event;
 use crate::panels::RenameOutcome;
 use crate::transfer::{checked, value};
 
-/// How long a new job may run before its progress dialog appears. Tests wait for their jobs.
-const GRACE: Duration = Duration::from_millis(if cfg!(test) { 8_000 } else { 200 });
-
 #[derive(Debug)]
 pub(crate) enum JobOutcome {
     /// A job without a report, as archive extraction is.
@@ -61,24 +58,12 @@ pub(crate) enum Elevation {
     None,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Jobs {
     slot: JobSlot<JobOutcome>,
 }
 
-impl Default for Jobs {
-    fn default() -> Self {
-        Self {
-            slot: JobSlot::new(GRACE),
-        }
-    }
-}
-
 impl Jobs {
-    pub(crate) const fn set_grace(&mut self, grace: Duration) {
-        self.slot.set_grace(grace);
-    }
-
     /// Runs `work` on the worker. Returns `false` when another job is still running.
     pub(crate) fn start(
         &mut self,
@@ -96,7 +81,7 @@ impl Jobs {
 
     /// Gives a quick job the chance to finish or ask before its progress dialog appears.
     fn await_answer(&mut self, cx: &mut Context) {
-        self.slot.wait_briefly();
+        self.slot.wait_briefly(cx.waits.job);
         self.poll(cx);
     }
 

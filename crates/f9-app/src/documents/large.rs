@@ -14,7 +14,6 @@ use f9_mod_doc::{LineBlock, LineIndex, SparseByteBuffer, TextEncoding, TextLines
 use f9_tui::{DocumentMode, DocumentViewState, LineWindow, TuiShell};
 
 use super::Documents;
-use crate::background::PASSIVE_GRACE;
 use crate::context::Context;
 
 /// A window holds this many lines, fewer when they are long, but never fewer than the second.
@@ -664,7 +663,7 @@ impl Documents {
             return;
         };
         large.wanted_line = Some(number.max(1));
-        let until = Instant::now() + cx.task_grace.min(PASSIVE_GRACE);
+        let until = Instant::now() + cx.waits.passive;
         while self.apply_wanted_line(cx) && Instant::now() < until {
             thread::sleep(Duration::from_millis(1));
         }
@@ -734,7 +733,7 @@ impl Documents {
             let _ = sender.send(found);
             wake();
         });
-        self.take_search_result(cx, cx.task_grace.min(PASSIVE_GRACE));
+        self.take_search_result(cx, cx.waits.passive);
         Ok(())
     }
 

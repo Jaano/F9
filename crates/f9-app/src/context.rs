@@ -2,7 +2,6 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
 
 use f9_contracts::{
     AppSettings, AssociationsFile, BookmarksFile, HistoryEntry, HistoryFile, HistoryKind,
@@ -12,6 +11,7 @@ use f9_core::{ConfigStore, LocationCommandStats};
 use f9_tui::TuiShell;
 
 use crate::DirtyRect;
+use crate::background::Waits;
 use crate::elevation::SudoSessionManager;
 use crate::events::Event;
 use crate::host::{Host, HostCall, Outbox, PasteTarget};
@@ -35,8 +35,7 @@ pub(crate) struct Context {
     /// The regions of the grid that changed with its last generation.
     pub dirty_cache: Vec<DirtyRect>,
     pub last_copied_text: Option<String>,
-    /// How long the GUI thread waits for a task before it goes on.
-    pub task_grace: Duration,
+    pub waits: Waits,
 }
 
 impl Context {

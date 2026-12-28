@@ -55,7 +55,7 @@ impl Panels {
                     .is_some_and(LocalFsSession::poll_watcher_dirty)
             {
                 self.change_reloads[side.index()] = Some(Instant::now());
-                let grace = cx.task_grace.min(PASSIVE_GRACE);
+                let grace = cx.waits.passive;
                 self.reload_panel(cx, side, grace, |_, _| {});
             }
         }
@@ -73,7 +73,7 @@ impl Panels {
         side: PanelSide,
         then: impl FnOnce(&mut Self, &mut Context) + 'static,
     ) {
-        self.reload_panel(cx, side, cx.task_grace, then);
+        self.reload_panel(cx, side, cx.waits.task, then);
     }
 
     pub(crate) fn reload_panel(

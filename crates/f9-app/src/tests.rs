@@ -123,7 +123,7 @@ fn check_background_and_abort(rt: &mut F9Runtime) {
             .top()
             .map(|dialog| dialog.title.clone())
     };
-    rt.set_job_grace_for_test(Duration::ZERO);
+    rt.cx.waits.job = Duration::ZERO;
     let shared = SharedJob::new("Copy", "from".into(), "to".into());
     assert!(rt.start_job(shared, |job| {
         while !job.is_cancelled() {
@@ -158,7 +158,7 @@ fn check_background_and_abort(rt: &mut F9Runtime) {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(!rt.jobs.is_running() && !progress(rt));
-    rt.set_job_grace_for_test(std::time::Duration::from_secs(8));
+    rt.cx.waits = Waits::PATIENT;
 }
 
 /// Following links copies their contents and ends at a loop; a move takes only the link.
@@ -205,7 +205,7 @@ fn check_silent_server(rt: &mut F9Runtime, folder: &std::path::Path) {
     let side = PanelSide::Left;
     rt.cx.shell.set_active_panel(side);
     rt.change_local_folder(side, &folder.to_string_lossy());
-    rt.set_task_grace_for_test(Duration::ZERO);
+    rt.cx.waits = Waits::all(Duration::ZERO);
     let title = rt.cx.shell.panel(side).title.clone();
     let key = |rt: &mut F9Runtime, code| {
         rt.handle_input(&InputEvent::Key {
@@ -239,7 +239,7 @@ fn check_silent_server(rt: &mut F9Runtime, folder: &std::path::Path) {
     assert_eq!(rt.cx.shell.panel(side).title, title);
     key(rt, KeyCode::Down);
     assert_eq!(rt.cx.shell.panel(side).cursor, 2);
-    rt.set_task_grace_for_test(background::GRACE);
+    rt.cx.waits = Waits::PATIENT;
 }
 
 fn in_process_sudo_launcher(launches: Arc<std::sync::atomic::AtomicUsize>) -> CustomSudoLauncher {
@@ -383,7 +383,7 @@ fn outside_changes_and_quitting_never_lose_edits() {
     rt.handle_diff_action(DiffViewAction::Close);
     rt.cx.shell.set_diff(None);
 
-    rt.set_job_grace_for_test(std::time::Duration::ZERO);
+    rt.cx.waits.job = Duration::ZERO;
     let job = SharedJob::new("Copy", String::new(), String::new());
     assert!(rt.start_job(job, |job| {
         while !job.is_cancelled() {
@@ -404,7 +404,7 @@ fn outside_changes_and_quitting_never_lose_edits() {
     assert!(!rt.jobs.is_running());
     assert!(rt.request_quit());
     rt.quit = quit::QuitState::default();
-    rt.set_job_grace_for_test(std::time::Duration::from_secs(8));
+    rt.cx.waits = Waits::PATIENT;
     let _ = fs::remove_dir_all(&base);
 }
 
@@ -1052,7 +1052,7 @@ fn end_to_end_dual_panel_local_file_operations_flow() {
         serve(socket, uid, timeout)
     }));
     rt.change_local_folder(PanelSide::Left, &left_dir.to_string_lossy());
-    rt.set_task_grace_for_test(Duration::ZERO);
+    rt.cx.waits = Waits::all(Duration::ZERO);
     rt.change_local_folder(PanelSide::Left, &locked.to_string_lossy());
     let pump_until = |rt: &mut F9Runtime, text: &str| {
         let started = Instant::now();
@@ -1068,7 +1068,7 @@ fn end_to_end_dual_panel_local_file_operations_flow() {
     rt.toggle_sudo_elevation();
     assert_eq!(rt.cx.shell.status_message(), waiting);
     assert!(!rt.sudo_session_active());
-    rt.set_task_grace_for_test(background::GRACE);
+    rt.cx.waits = Waits::PATIENT;
     allow.send(()).unwrap();
     pump_until(&mut rt, "list ");
     assert_eq!(launches.load(Ordering::SeqCst), 1);

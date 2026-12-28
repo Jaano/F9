@@ -21,15 +21,12 @@ use super::backing::{
     DiffBacking, DiskChangeContext, DocSearchState, DocumentBacking, SaveAsContext,
 };
 use super::{Documents, SaveDefaults};
-use crate::background::PASSIVE_GRACE;
 use crate::context::Context;
 use crate::events::Event;
 use crate::host::PasteTarget;
 
 const LARGE_TEXT_THRESHOLD: u64 = 16 * 1024 * 1024;
 pub(super) const HEX_VIEWPORT_BYTES: usize = 4096;
-/// How long a keystroke waits for new colors, so that a small file does not show old ones.
-const EDIT_GRACE: Duration = Duration::from_millis(if cfg!(test) { 8_000 } else { 8 });
 /// Larger texts are not waited for after a keystroke.
 const WAITED_TEXT_LIMIT: usize = 64 * 1024;
 
@@ -294,7 +291,7 @@ impl Documents {
         doc.outline.clear();
         doc.gutter_marks.clear();
         doc.matching_pair = SyntaxHighlighter::find_matching_pair(text, doc.cursor_byte_offset());
-        let wait = cx.task_grace.min(PASSIVE_GRACE);
+        let wait = cx.waits.passive;
         self.analyse(doc, path, Arc::from(text), with_gutter, wait);
     }
 
@@ -355,7 +352,7 @@ impl Documents {
         let path = self.doc.path.clone();
         let edit = TextEdit::between(&self.doc.shown, &text);
         let wait = if text.len() <= WAITED_TEXT_LIMIT {
-            cx.task_grace.min(EDIT_GRACE)
+            cx.waits.edit
         } else {
             Duration::ZERO
         };

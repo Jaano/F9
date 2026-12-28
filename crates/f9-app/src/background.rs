@@ -14,12 +14,51 @@ use super::context::Context;
 use super::tasking::Polled;
 use super::{F9Runtime, PanelSide};
 
-/// How long a task may take before the GUI thread stops waiting for it. Tests wait it out.
-pub(super) const GRACE: Duration = Duration::from_millis(if cfg!(test) { 8_000 } else { 200 });
+/// How long the GUI thread waits for work before it goes on without the result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waits {
+    /// For a task the user asked for.
+    pub task: Duration,
+    /// For a new or answered job, before its progress dialog appears.
+    pub job: Duration,
+    /// For work the user did not ask for, so that it does not stall the interface.
+    pub passive: Duration,
+    /// For new colors after a keystroke, so that a small file does not show old ones.
+    pub edit: Duration,
+}
 
-/// The wait for work the user did not ask for, so that it does not stall the interface.
-pub(super) const PASSIVE_GRACE: Duration =
-    Duration::from_millis(if cfg!(test) { 8_000 } else { 30 });
+impl Waits {
+    /// Keeps the interface responsive.
+    pub const INTERACTIVE: Self = Self {
+        task: Duration::from_millis(200),
+        job: Duration::from_millis(200),
+        passive: Duration::from_millis(30),
+        edit: Duration::from_millis(8),
+    };
+
+    /// Use in tests, which look at the result right after the input.
+    pub const PATIENT: Self = Self::all(Duration::from_secs(8));
+
+    #[must_use]
+    pub const fn all(wait: Duration) -> Self {
+        Self {
+            task: wait,
+            job: wait,
+            passive: wait,
+            edit: wait,
+        }
+    }
+}
+
+impl Default for Waits {
+    fn default() -> Self {
+        if cfg!(test) {
+            Self::PATIENT
+        } else {
+            Self::INTERACTIVE
+        }
+    }
+}
 
 /// How long a task runs before its status dialog appears.
 pub(super) const STATUS_DELAY: Duration = Duration::from_secs(2);
@@ -82,7 +121,7 @@ impl F9Runtime {
         work: impl FnOnce(&f9_core::TaskContext<()>) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, Option<T>) + 'static,
     ) {
-        let grace = self.cx.task_grace;
+        let grace = self.cx.waits.task;
         self.run_task_waiting(grace, lane, Some(status), work, done);
     }
 
@@ -221,10 +260,5 @@ impl F9Runtime {
             }
         }
         self.dispatch_events();
-    }
-
-    #[doc(hidden)]
-    pub fn set_task_grace_for_test(&mut self, grace: Duration) {
-        self.cx.task_grace = grace;
     }
 }

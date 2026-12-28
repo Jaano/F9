@@ -44,7 +44,7 @@ impl Panels {
         let wanted = name.clone();
         self.run_task_waiting(
             cx,
-            cx.task_grace.min(PASSIVE_GRACE),
+            cx.waits.passive,
             Lane::QuickView,
             None,
             move |context| {
