@@ -14,6 +14,47 @@ A fast, keyboard-first dual-panel file manager for macOS, built with a Rust core
 
 F9 does not support VoiceOver yet.
 
+## Install
+
+Requires macOS 14 or later. Download the `.dmg` for your Mac from the [Releases page](https://github.com/Jaano/F9/releases):
+
+- `arm64` for Apple Silicon
+- `x86_64` for Intel
+
+Open it and drag `f9.app` to **Applications**.
+
+### First launch
+
+> [!IMPORTANT]
+> F9 is not notarized yet: Apple has not checked it for malware, and macOS blocks it the first time you open it. Allow it only if you downloaded it from the Releases page above.
+
+1. Open F9. When macOS says that it cannot verify the app, click **Done**, not **Move to Trash**.
+2. Go to **System Settings > Privacy & Security** and scroll down to **Security**.
+3. Next to the message about F9, click **Open Anyway** and confirm. macOS may ask for your password.
+
+You need to do this once for each version you download. On macOS 14 you can also Control-click `f9.app` and choose **Open**.
+
+If there is no **Open Anyway** button, remove the download mark in Terminal and open F9 again. This skips the macOS check for F9 only:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/f9.app
+```
+
+To check that a download is complete and unchanged, put `SHA256SUMS.txt` from the same release next to it and run this in that folder:
+
+```bash
+shasum -a 256 --ignore-missing -c SHA256SUMS.txt
+```
+
+### Until F9 is notarized
+
+- **Unknown developer.** The app is not signed with an Apple developer certificate, so macOS cannot show who made it.
+- **Permissions after an update.** macOS can treat a new version as a different app. You may have to allow Full Disk Access again, and macOS may ask before F9 can read passwords it saved in the Keychain. If Full Disk Access is on but does not work, remove F9 from the list and add it again.
+- **Administrator access.** The helper that runs as root recognizes F9 by its process only, not by a developer signature.
+- **Managed Macs.** A company or school can block apps that are not notarized.
+
+You can also [build F9 yourself](#build). macOS does not block an app that was built on the same Mac.
+
 ## Build
 
 You need:
