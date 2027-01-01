@@ -1200,13 +1200,17 @@ fn smoke_eacces_sudo_elevation_and_session_reuse() {
                 Duration::from_secs(15),
             );
         });
+        let ready = || {
+            fs::symlink_metadata(sock_path)
+                .is_ok_and(|socket| socket.permissions().mode() & 0o777 == 0o600)
+        };
         for _ in 0..100 {
-            if sock_path.exists() {
+            if ready() {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        sock_path.exists()
+        ready()
     }));
 
     // 1. Make left panel directory read-only (0555) and attempt F7 Make Folder -> EACCES

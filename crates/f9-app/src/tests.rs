@@ -255,13 +255,17 @@ fn in_process_sudo_launcher(launches: Arc<std::sync::atomic::AtomicUsize>) -> Cu
                 std::time::Duration::from_secs(15),
             );
         });
+        let ready = || {
+            fs::symlink_metadata(sock_path)
+                .is_ok_and(|socket| socket.permissions().mode() & 0o777 == 0o600)
+        };
         for _ in 0..100 {
-            if sock_path.exists() {
+            if ready() {
                 return true;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        sock_path.exists()
+        ready()
     })
 }
 
