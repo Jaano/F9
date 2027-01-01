@@ -1,6 +1,6 @@
 //! Statistical Rust micro-benchmark suite & allocator churn check.
 //!
-//! Run with: `cargo bench --manifest-path F9/Cargo.toml -p f9-ffi --bench runtime_benches`
+//! Run with: `cargo bench -p f9-ffi --bench runtime_benches`
 //!
 //! Exits with an error when a median exceeds its budget.
 
