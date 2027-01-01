@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+trap 'printf "%s finished at: %s\n" "${0##*/}" "$(date "+%Y-%m-%d %H:%M:%S")"' EXIT
+
 # Builds, signs and verifies f9.app, and optionally a .dmg, under target/.
 # F9_CODESIGN_IDENTITY selects the signing certificate; the default is ad hoc signing.
 
