@@ -154,7 +154,7 @@ impl F9Runtime {
         if let (Some(choice), Some(OpenWithContext { apps, targets })) = (selected, context) {
             if choice == "Reveal in Finder" {
                 self.cx.queue_host_call(HostCall::Reveal(targets.clone()));
-            } else if choice == "Choose Custom Application..." {
+            } else if choice == "Choose Custom Application…" {
                 self.cx.outbox.choose_application_for(targets.clone());
             } else if let Some(app) = apps.iter().find(|a| choice.starts_with(&a.display_name)) {
                 self.cx.queue_host_call(HostCall::OpenWith {
@@ -167,6 +167,7 @@ impl F9Runtime {
 
     pub(super) fn accept_folder_history(
         &mut self,
+        accepted_id: WidgetId,
         values: &[(WidgetId, String)],
         active: PanelSide,
         opposite: PanelSide,
@@ -176,10 +177,7 @@ impl F9Runtime {
             .find(|(id, _)| *id == WidgetId("history_index"))
             .and_then(|(_, value)| value.parse::<usize>().ok())
         {
-            let mode = values
-                .iter()
-                .find(|(id, _)| *id == WidgetId("history_mode"))
-                .map_or("", |(_, mode)| mode.as_str());
+            let mode = accepted_id.0;
             match mode {
                 "command_line" => {
                     if let Some(path) = self.panels.folder_history_label(index) {

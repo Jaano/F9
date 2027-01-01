@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use f9_contracts::{PanelEntry, ProcessColumns};
 
 use crate::buffer::str_display_width;
-use crate::panels::{fit_path, format_column_size};
+use crate::panels::{fit_path, format_rounded_size};
 
 /// A column of the process listing, each of which can order it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -107,9 +107,9 @@ impl ProcessColumn {
             Self::Cpu => process.cpu_tenths.map_or_else(String::new, |tenths| {
                 format!("{}.{}", tenths / 10, tenths % 10)
             }),
-            Self::Memory => process.memory_bytes.map_or_else(String::new, |bytes| {
-                format_column_size(bytes, usize::from(width.saturating_sub(2)))
-            }),
+            Self::Memory => process
+                .memory_bytes
+                .map_or_else(String::new, format_rounded_size),
             Self::Threads => process
                 .threads
                 .map_or_else(String::new, |threads| threads.to_string()),

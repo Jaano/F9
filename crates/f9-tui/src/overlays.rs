@@ -2,12 +2,13 @@
 
 use std::fmt::Write as _;
 
-use f9_contracts::{CellGrid, InputEvent, KeyCode, MouseButton};
+use f9_contracts::{CellGrid, InputEvent, KeyCode, MouseButton, count_of};
 
 use crate::buffer::{Rect, fill_rect, put_str_clipped};
 use crate::chrome::{ButtonVisualState, ChromePainter};
 use crate::navigation::ListNavigation;
 use crate::panels::format_panel_time;
+use crate::widgets::{button_spacing, button_width, keyed_label};
 
 /// Outcome emitted by a cancellable overlay when handling input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,8 +111,8 @@ impl StatusDialogView {
             0,
         );
 
-        let btn_label = "&Cancel";
-        let btn_w = 12_u16;
+        let btn_label = "[Enter/Esc] &Cancel";
+        let btn_w = button_width(btn_label, false);
         let btn_x = frame.x + frame.width.saturating_sub(btn_w) / 2;
         let btn_y = frame.bottom().saturating_sub(3);
         let _ = painter.draw_button(
@@ -123,6 +124,8 @@ impl StatusDialogView {
                 focused: true,
                 is_default: true,
                 disabled: false,
+                compact: false,
+                on_border: false,
             },
             palette.dialog_box.bg,
         );
@@ -151,8 +154,8 @@ pub struct TransferProgressView {
 }
 
 const PROGRESS_WIDTH: u16 = 66;
-const BACKGROUND_BUTTON: u16 = 16;
-const ABORT_BUTTON: u16 = 11;
+const BACKGROUND_BUTTON: u16 = 24;
+const ABORT_BUTTON: u16 = 17;
 
 fn fraction(done: u64, total: u64) -> f32 {
     if total == 0 {
@@ -379,7 +382,14 @@ impl TransferProgressView {
         let summary = if self.items_total == 0 {
             "Scanning…".to_owned()
         } else if self.destination.is_empty() {
-            format!("{} of {} item(s)", self.items_done, self.items_total)
+            format!(
+                "{} of {}",
+                self.items_done,
+                count_of(
+                    usize::try_from(self.items_total).unwrap_or(usize::MAX),
+                    "item"
+                )
+            )
         } else {
             format!(
                 "Files: {} of {}   {} of {}",
@@ -398,18 +408,24 @@ impl TransferProgressView {
         let (background, abort) = Self::button_columns(frame);
         let button_row = frame.bottom().saturating_sub(3);
         for (column, label, focused) in [
-            (background, "&Background", !self.focused_abort),
-            (abort, "&Abort", self.focused_abort),
+            (
+                background,
+                keyed_label("[Enter] ", "&Background", !self.focused_abort),
+                !self.focused_abort,
+            ),
+            (abort, "(Esc) &Abort".to_owned(), self.focused_abort),
         ] {
             let _ = painter.draw_button(
                 grid,
                 column,
                 button_row,
-                label,
+                &label,
                 ButtonVisualState {
                     focused,
                     is_default: focused,
                     disabled: false,
+                    compact: false,
+                    on_border: false,
                 },
                 palette.dialog_box.bg,
             );
@@ -723,31 +739,50 @@ impl FindResultsView {
         }
     }
 
-    fn button_labels(&self) -> [&'static str; FIND_BUTTON_COUNT] {
-        [
-            "&New search",
-            "&Go to",
-            "&View",
-            "&Edit",
-            "&Panel",
-            if self.is_running() { "&Stop" } else { "Cancel" },
-        ]
+    /// The labels, whether they are drawn compact, and the gap between them. Key hints are
+    /// dropped when even a tight row has no room for them.
+    fn button_labels(&self, frame: Rect) -> ([String; FIND_BUTTON_COUNT], bool, u16) {
+        let last = if self.is_running() { "&Stop" } else { "Cancel" };
+        let hinted = [
+            "&New search".to_owned(),
+            keyed_label(
+                "[Enter] ",
+                "&Go to",
+                self.focused_button == FIND_BUTTON_GO_TO,
+            ),
+            "(F3) &View".to_owned(),
+            "(F4) &Edit".to_owned(),
+            "&Panel".to_owned(),
+            format!("(Esc) {last}"),
+        ];
+        let plain = ["&New search", "&Go to", "&View", "&Edit", "&Panel", last].map(str::to_owned);
+        let room = frame.width.saturating_sub(2);
+        let spacing = |labels: &[String]| {
+            button_spacing(room, labels.len(), |compact| {
+                labels
+                    .iter()
+                    .map(|label| button_width(label, compact))
+                    .sum()
+            })
+        };
+        if let Some((compact, gap)) = spacing(&hinted) {
+            return (hinted, compact, gap);
+        }
+        let (compact, gap) = spacing(&plain).unwrap_or((true, 0));
+        (plain, compact, gap)
     }
 
     fn button_layout(&self, frame: Rect) -> [(u16, u16); FIND_BUTTON_COUNT] {
-        let labels = self.button_labels();
-        let widths: [u16; FIND_BUTTON_COUNT] = labels
-            .map(|lbl| u16::try_from(lbl.chars().filter(|&c| c != '&').count()).unwrap_or(6) + 4);
-        let gap = 1_u16;
-        let total: u16 = widths.iter().copied().sum::<u16>()
-            + gap * u16::try_from(FIND_BUTTON_COUNT - 1).unwrap_or(0);
+        let (labels, compact, gap) = self.button_labels(frame);
+        let widths = labels.map(|label| button_width(&label, compact));
+        let gaps = gap * u16::try_from(FIND_BUTTON_COUNT - 1).unwrap_or(0);
+        let total: u16 = widths.iter().sum::<u16>() + gaps;
         let mut x = frame.x + frame.width.saturating_sub(total) / 2;
-        let mut out = [(0_u16, 0_u16); FIND_BUTTON_COUNT];
-        for (i, &w) in widths.iter().enumerate() {
-            out[i] = (x, w);
-            x = x.saturating_add(w + gap);
-        }
-        out
+        widths.map(|width| {
+            let at = x;
+            x = x.saturating_add(width + gap);
+            (at, width)
+        })
     }
 
     #[allow(clippy::too_many_lines)]
@@ -864,6 +899,8 @@ impl FindResultsView {
         let frame = self.frame_rect(container);
         let title = format!("Find: {}", self.mask);
         painter.draw_drop_shadow(grid, frame);
+        let backdrop = palette.dialog_box;
+        fill_rect(grid, frame, ' ', backdrop.fg, backdrop.bg, 0);
         painter.draw_outer_box(
             grid,
             frame,
@@ -1008,16 +1045,19 @@ impl FindResultsView {
                 None => format!("Searching: {}", self.current_location),
             },
             FindResultsStatus::Completed => format!(
-                "Completed — {} file(s), {} folder(s)",
-                self.files_found, self.folders_found
+                "Completed — {}, {}",
+                count_of(self.files_found, "file"),
+                count_of(self.folders_found, "folder")
             ),
             FindResultsStatus::Stopped => format!(
-                "Stopped — {} file(s), {} folder(s)",
-                self.files_found, self.folders_found
+                "Stopped — {}, {}",
+                count_of(self.files_found, "file"),
+                count_of(self.folders_found, "folder")
             ),
             FindResultsStatus::Truncated => format!(
-                "Truncated — {} file(s), {} folder(s)",
-                self.files_found, self.folders_found
+                "Truncated — {}, {}",
+                count_of(self.files_found, "file"),
+                count_of(self.folders_found, "folder")
             ),
         };
         put_str_clipped(
@@ -1035,7 +1075,7 @@ impl FindResultsView {
         painter.draw_outer_separator(grid, frame, sep2_row, palette.dialog_box);
 
         let btn_row = frame.bottom().saturating_sub(2);
-        let labels = self.button_labels();
+        let (labels, compact, _) = self.button_labels(frame);
         let layout = self.button_layout(frame);
         let default_btn = if self.items.is_empty() {
             FIND_BUTTON_STOP_OR_CANCEL
@@ -1048,11 +1088,13 @@ impl FindResultsView {
                 grid,
                 bx,
                 btn_row,
-                label,
+                &label,
                 ButtonVisualState {
                     focused: idx == self.focused_button,
                     is_default: idx == default_btn,
                     disabled: !enabled,
+                    compact,
+                    on_border: false,
                 },
                 palette.dialog_box.bg,
             );

@@ -9,7 +9,8 @@ use f9_contracts::{
 };
 
 use crate::buffer::{Rect, fill_rect, put_str_clipped, str_display_width};
-use crate::keybar::{FUNCTION_KEYS, keybar_slot};
+use crate::keybar::{FUNCTION_KEYS, keybar_slot, short_label};
+use crate::widgets::{button_spacing, button_width};
 
 /// Foreground/background pair resolved to 24-bit sRGB.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,15 +109,19 @@ pub struct DiffColors {
 }
 
 impl DiffColors {
+    /// Hues of added, removed and changed lines. Marks drawn as text pass through [`readable`].
+    pub(crate) const ADDED: RgbColor = RgbColor::rgb(40, 150, 60);
+    pub(crate) const REMOVED: RgbColor = RgbColor::rgb(190, 40, 40);
+    pub(crate) const CHANGED: RgbColor = RgbColor::rgb(170, 130, 20);
+
     /// Tints of the document background, for themes that name no diff colors.
     #[must_use]
     pub fn over(background: RgbColor) -> Self {
-        let amber = RgbColor::rgb(170, 130, 20);
         Self {
-            added: blend(background, RgbColor::rgb(40, 150, 60), 128),
-            removed: blend(background, RgbColor::rgb(190, 40, 40), 128),
-            changed: blend(background, amber, 128),
-            changed_inline: blend(background, amber, 208),
+            added: blend(background, Self::ADDED, 128),
+            removed: blend(background, Self::REMOVED, 128),
+            changed: blend(background, Self::CHANGED, 128),
+            changed_inline: blend(background, Self::CHANGED, 208),
         }
     }
 }
@@ -133,6 +138,42 @@ pub fn blend(base: RgbColor, tint: RgbColor, alpha: u16) -> RgbColor {
         mix(base.g, tint.g),
         mix(base.b, tint.b),
     )
+}
+
+/// Moves `color` toward black or white until it can be read on `bg`.
+pub(crate) fn readable(color: RgbColor, bg: RgbColor) -> RgbColor {
+    let enough = |candidate: RgbColor| candidate.contrast(bg) >= 4.5;
+    if enough(color) {
+        return color;
+    }
+    let white = RgbColor::rgb(255, 255, 255);
+    let black = RgbColor::rgb(0, 0, 0);
+    let target = if white.contrast(bg) >= black.contrast(bg) {
+        white
+    } else {
+        black
+    };
+    (1..8)
+        .map(|step| blend(color, target, step * 32))
+        .find(|candidate| enough(*candidate))
+        .unwrap_or(target)
+}
+
+/// The selected row of a list without focus. Themes name no color for it.
+fn unfocused_row(list: ColorPair, selected: ColorPair) -> ColorPair {
+    let light = |color: RgbColor| color.contrast(RgbColor::rgb(0, 0, 0));
+    if list.fg.contrast(list.bg) < 4.5 {
+        return selected;
+    }
+    if light(list.bg) > light(list.fg) {
+        return ColorPair::new(list.bg, list.fg);
+    }
+    let mut row = blend(list.bg, list.fg, 64);
+    // The row must not outshine the focused one.
+    if (light(list.bg)..light(row)).contains(&light(selected.bg)) {
+        row = blend(list.bg, list.fg, 32);
+    }
+    ColorPair::new(readable(list.fg, row), row)
 }
 
 /// Colors of a full-screen text document.
@@ -200,7 +241,10 @@ impl ThemePalette {
             dialog_default_button_highlight_selected: ColorPair::new(red, white),
             dialog_list: ColorPair::new(white, nu8_blue),
             dialog_list_selected: ColorPair::new(yellow, black),
-            dialog_list_unfocused: ColorPair::new(nu8_blue, white),
+            dialog_list_unfocused: unfocused_row(
+                ColorPair::new(white, nu8_blue),
+                ColorPair::new(yellow, black),
+            ),
             warn_box: ColorPair::new(white, warn_red),
             warn_title: ColorPair::new(warn_red, white),
             warn_text: ColorPair::new(white, warn_red),
@@ -218,7 +262,10 @@ impl ThemePalette {
             warn_default_button_highlight_selected: ColorPair::new(red, white),
             warn_list: ColorPair::new(white, warn_red),
             warn_list_selected: ColorPair::new(black, light_gray),
-            warn_list_unfocused: ColorPair::new(warn_red, white),
+            warn_list_unfocused: unfocused_row(
+                ColorPair::new(white, warn_red),
+                ColorPair::new(black, light_gray),
+            ),
             menu_box: ColorPair::new(black, white),
             menu_title: ColorPair::new(white, black),
             menu_text: ColorPair::new(black, white),
@@ -285,26 +332,26 @@ impl ThemePalette {
     #[must_use]
     pub fn classic_default() -> Self {
         let mut p = Self::nu8_default();
-        let classic_blue = RgbColor::rgb(0x13, 0x34, 0x7B);
-        let title_blue = RgbColor::rgb(0x18, 0x2E, 0x61);
-        let title_cyan = RgbColor::rgb(0x9A, 0xDD, 0xE4);
+        let classic_blue = RgbColor::rgb(0x1A, 0x44, 0x89);
+        let title_blue = RgbColor::rgb(0x15, 0x36, 0x6E);
+        let title_cyan = RgbColor::rgb(0xB8, 0xED, 0xF1);
         let title_navy = RgbColor::rgb(0x14, 0x29, 0x4B);
-        let cyan = RgbColor::rgb(0x73, 0xCD, 0xCF);
+        let cyan = RgbColor::rgb(0x93, 0xDF, 0xE0);
         let light_cyan = RgbColor::rgb(0x8C, 0xEA, 0xF4);
         let border_blue = RgbColor::rgb(0x81, 0xBA, 0xDB);
         let black = RgbColor::rgb(0x11, 0x21, 0x39);
         let white = RgbColor::rgb(0xF5, 0xF9, 0xFF);
         let yellow = RgbColor::rgb(0xF5, 0xD3, 0x77);
-        let light_gray = RgbColor::rgb(0xCB, 0xD5, 0xE4);
-        let field = RgbColor::rgb(0xE6, 0xED, 0xF6);
-        let button = RgbColor::rgb(0xDE, 0xE8, 0xF1);
-        let default_button = RgbColor::rgb(0xB4, 0xD3, 0xE5);
-        let plum = RgbColor::rgb(0x61, 0x2C, 0x4A);
+        let light_gray = RgbColor::rgb(0xDF, 0xE7, 0xF1);
+        let field = RgbColor::rgb(0xFB, 0xFC, 0xFE);
+        let button = RgbColor::rgb(0xF0, 0xF5, 0xFA);
+        let default_button = RgbColor::rgb(0xBB, 0xE1, 0xEC);
+        let bronze = RgbColor::rgb(0x78, 0x46, 0x00);
         let marked_text = RgbColor::rgb(0xFF, 0xE1, 0x90);
-        let marked_row = RgbColor::rgb(0x23, 0x44, 0x80);
+        let marked_row = RgbColor::rgb(0x2A, 0x55, 0x9C);
         let marked_cursor = RgbColor::rgb(0xFF, 0xE3, 0xA0);
         let marked_cursor_text = RgbColor::rgb(0x4A, 0x2C, 0x0D);
-        let cursor = RgbColor::rgb(0xA3, 0xE5, 0xEA);
+        let cursor = RgbColor::rgb(0xBD, 0xF1, 0xF4);
 
         "F9 Classic".clone_into(&mut p.name);
         p.chrome.style = ChromeStyle::F9;
@@ -318,22 +365,22 @@ impl ThemePalette {
         p.panel_cursor_selected = ColorPair::new(marked_cursor_text, marked_cursor);
         p.panel_scrollbar = ColorPair::new(
             RgbColor::rgb(0x8A, 0xC3, 0xD8),
-            RgbColor::rgb(0x1C, 0x3B, 0x72),
+            RgbColor::rgb(0x15, 0x3A, 0x78),
         );
         p.dialog_box = ColorPair::new(black, light_gray);
         p.dialog_title = ColorPair::new(black, light_gray);
         p.dialog_text = ColorPair::new(black, light_gray);
-        p.dialog_text_highlight = ColorPair::new(yellow, light_gray);
+        p.dialog_text_highlight = ColorPair::new(bronze, light_gray);
         p.dialog_edit = ColorPair::new(black, field);
         p.dialog_button = ColorPair::new(black, button);
-        p.dialog_button_highlight = ColorPair::new(plum, light_gray);
+        p.dialog_button_highlight = ColorPair::new(bronze, light_gray);
         p.dialog_button_selected = ColorPair::new(black, cyan);
         p.dialog_default_button = ColorPair::new(black, default_button);
-        p.dialog_default_button_highlight = ColorPair::new(plum, light_gray);
+        p.dialog_default_button_highlight = ColorPair::new(bronze, light_gray);
         p.dialog_default_button_selected = ColorPair::new(black, cyan);
         p.dialog_default_button_highlight_selected =
-            ColorPair::new(RgbColor::rgb(0x37, 0x24, 0x4E), cyan);
-        p.menu_box = ColorPair::new(white, cyan);
+            ColorPair::new(RgbColor::rgb(0x63, 0x3A, 0x00), cyan);
+        p.menu_box = ColorPair::new(RgbColor::rgb(0x2A, 0x75, 0x7D), cyan);
         p.menu_title = ColorPair::new(black, cyan);
         p.menu_text = ColorPair::new(black, cyan);
         p.menu_text_selected = ColorPair::new(white, black);
@@ -342,13 +389,13 @@ impl ThemePalette {
         p.editor = DocumentColors {
             text: ColorPair::new(light_cyan, classic_blue),
             selected: ColorPair::new(black, cyan),
-            status: ColorPair::new(black, RgbColor::rgb(0xA5, 0xBD, 0xDE)),
+            status: ColorPair::new(black, RgbColor::rgb(0xBD, 0xD2, 0xEC)),
             line_number: ColorPair::new(yellow, classic_blue),
             scrollbar: ColorPair::new(light_cyan, classic_blue),
         };
         p.viewer = p.editor;
         p.diff = DiffColors::over(classic_blue);
-        p.user_screen = ColorPair::new(light_gray, black);
+        p.user_screen = ColorPair::new(light_gray, RgbColor::rgb(0x18, 0x2D, 0x4F));
         p
     }
 
@@ -357,13 +404,20 @@ impl ThemePalette {
     #[must_use]
     pub fn from_theme(theme: &ThemeSpec) -> Self {
         let base = Self::nu8_default();
+        // F9 chrome keeps hotkeys readable where a theme does not.
+        let lift = theme.manifest.chrome.style == ChromeStyle::F9;
         let lookup = |role: &str, fallback: ColorPair| -> ColorPair {
-            theme
+            let mut colors = theme
                 .colors
                 .ui
                 .get(role)
                 .and_then(|pair| Some(ColorPair::new(pair.fg_rgb()?, pair.bg_rgb()?)))
-                .unwrap_or(fallback)
+                .unwrap_or(fallback);
+            let hotkey = role.contains(".Highlight") && !role.starts_with("Panel.");
+            if lift && hotkey {
+                colors.fg = readable(colors.fg, colors.bg);
+            }
+            colors
         };
         let default_hl = theme.highlights.default_rule();
         let from_default_hl =
@@ -402,15 +456,6 @@ impl ThemePalette {
                 ),
             }
         };
-        // The list colors swapped stay visible without looking focused.
-        let unfocused = |prefix: &str, fallback: ColorPair| {
-            let text = lookup(&format!("{prefix}.List.Text"), fallback);
-            if text.fg.contrast(text.bg) >= 4.5 {
-                ColorPair::new(text.bg, text.fg)
-            } else {
-                lookup(&format!("{prefix}.List.Text.Selected"), fallback)
-            }
-        };
         let fallback_normal = lookup(
             "Panel.Text",
             ColorPair::new(base.panel_text.fg, panel_box.bg),
@@ -419,6 +464,10 @@ impl ThemePalette {
         let fallback_cursor = lookup("Panel.Cursor", base.panel_cursor);
         let fallback_cursor_sel = lookup("Panel.Cursor.Selected", base.panel_cursor_selected);
 
+        let dialog_list = lookup("Dialog.List.Text", base.dialog_list);
+        let dialog_list_selected = lookup("Dialog.List.Text.Selected", base.dialog_list_selected);
+        let warn_list = lookup("WarnDialog.List.Text", base.warn_list);
+        let warn_list_selected = lookup("WarnDialog.List.Text.Selected", base.warn_list_selected);
         let editor = document("Editor");
         let tints = DiffColors::over(editor.text.bg);
         let tone = |role: &str, fallback: RgbColor| {
@@ -483,9 +532,9 @@ impl ThemePalette {
                     base.dialog_default_button_highlight_selected,
                 ),
             ),
-            dialog_list: lookup("Dialog.List.Text", base.dialog_list),
-            dialog_list_selected: lookup("Dialog.List.Text.Selected", base.dialog_list_selected),
-            dialog_list_unfocused: unfocused("Dialog", base.dialog_list_unfocused),
+            dialog_list,
+            dialog_list_selected,
+            dialog_list_unfocused: unfocused_row(dialog_list, dialog_list_selected),
             warn_box: lookup("WarnDialog.Box", base.warn_box),
             warn_title: lookup("WarnDialog.Box.Title", base.warn_title),
             warn_text: lookup("WarnDialog.Text", base.warn_text),
@@ -516,9 +565,9 @@ impl ThemePalette {
                 "WarnDialog.DefaultButton.Highlight.Selected",
                 base.warn_default_button_highlight_selected,
             ),
-            warn_list: lookup("WarnDialog.List.Text", base.warn_list),
-            warn_list_selected: lookup("WarnDialog.List.Text.Selected", base.warn_list_selected),
-            warn_list_unfocused: unfocused("WarnDialog", base.warn_list_unfocused),
+            warn_list,
+            warn_list_selected,
+            warn_list_unfocused: unfocused_row(warn_list, warn_list_selected),
             menu_box: lookup("Menu.Box", base.menu_box),
             menu_title: lookup("Menu.Title", base.menu_title),
             menu_text: lookup("Menu.Text", base.menu_text),
@@ -554,10 +603,15 @@ impl ThemePalette {
 
 /// Visual state of a dialog button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ButtonVisualState {
     pub focused: bool,
     pub is_default: bool,
     pub disabled: bool,
+    /// One cell less padding on each side, for rows that are short of room.
+    pub compact: bool,
+    /// The button sits in a frame line and casts no shadow.
+    pub on_border: bool,
 }
 
 /// Tri-state checkbox display state.
@@ -823,6 +877,79 @@ impl<'a> ChromePainter<'a> {
         }
     }
 
+    /// Draws a vertical divider between columns, `height` rows down from `y`.
+    /// It is procedural in every theme: some fonts draw `│` shorter than the cell.
+    pub fn draw_divider(
+        &self,
+        grid: &mut CellGrid,
+        x: u16,
+        y: u16,
+        height: u16,
+        colors: ColorPair,
+    ) {
+        for row in y..y + height {
+            self.put_chrome_glyph(grid, x, row, CustomGlyph::InnerVert, colors, 0, true);
+        }
+    }
+
+    /// Makes the line characters of text already drawn in `rect` procedural.
+    /// Use it for labels that carry tree connectors or column dividers.
+    pub fn connect_text_lines(&self, grid: &mut CellGrid, rect: Rect) {
+        for row in rect.y..rect.bottom().min(grid.rows()) {
+            for col in rect.x..rect.right().min(grid.cols()) {
+                let cell =
+                    grid.cells()[usize::from(row) * usize::from(grid.cols()) + usize::from(col)];
+                let glyph = match char::from_u32(cell.codepoint) {
+                    Some('│') => CustomGlyph::InnerVert,
+                    Some('─') => CustomGlyph::InnerHoriz,
+                    Some('├') => CustomGlyph::InnerTeeLeft,
+                    Some('└') => CustomGlyph::InnerBottomLeft,
+                    _ => continue,
+                };
+                let colors = ColorPair::new(cell.fg, cell.bg);
+                self.put_chrome_glyph(grid, col, row, glyph, colors, cell.flags, true);
+            }
+        }
+    }
+
+    /// Turns the `rule` cell where a vertical divider ends into `tee`.
+    /// Call it once the rule is drawn; a caption covering the rule stays intact.
+    pub fn join_divider(
+        &self,
+        grid: &mut CellGrid,
+        col: u16,
+        row: u16,
+        rule: CustomGlyph,
+        tee: CustomGlyph,
+    ) {
+        if col >= grid.cols() || row >= grid.rows() {
+            return;
+        }
+        let codepoint = |glyph: CustomGlyph, use_pua: bool| {
+            if use_pua {
+                glyph as u32
+            } else {
+                CustomGlyph::fallback_char(glyph as u32) as u32
+            }
+        };
+        let use_pua = self.palette.chrome.procedural_box_drawing;
+        let mut cell = grid.cells()[usize::from(row) * usize::from(grid.cols()) + usize::from(col)];
+        if cell.codepoint == codepoint(rule, use_pua) {
+            // Some fonts draw `┴` and `┬` shorter than the cell, which would leave a gap.
+            cell.codepoint = codepoint(
+                tee,
+                use_pua
+                    || matches!(
+                        tee,
+                        CustomGlyph::InnerTeeBottom
+                            | CustomGlyph::InnerTeeTop
+                            | CustomGlyph::InnerCross
+                    ),
+            );
+            grid.set(col, row, cell);
+        }
+    }
+
     /// Draws a subtle darkened window drop shadow to the right (+2 cols) and bottom (+1 row) of `rect`.
     pub fn draw_drop_shadow(&self, grid: &mut CellGrid, rect: Rect) {
         if self.palette.chrome.style == ChromeStyle::F9 {
@@ -831,24 +958,31 @@ impl<'a> ChromePainter<'a> {
         let cols = grid.cols();
         let rows = grid.rows();
         let darken = |c: RgbColor| RgbColor::rgb(c.r / 3, c.g / 3, c.b / 3);
-        let apply = |grid: &mut CellGrid, col: u16, row: u16| {
-            if col >= cols || row >= rows {
+        let mut shade = |from: u16, to: u16, row: u16| {
+            if row >= rows {
                 return;
             }
-            let idx = usize::from(row) * usize::from(cols) + usize::from(col);
-            let mut cell = grid.cells()[idx];
-            cell.fg = darken(cell.fg);
-            cell.bg = darken(cell.bg);
-            grid.set(col, row, cell);
+            let halves = |col: u16| {
+                let idx = usize::from(row) * usize::from(cols) + usize::from(col);
+                col < cols && grid.cells()[idx].flags & cell_flags::WIDE_CONTINUATION != 0
+            };
+            // Both halves of a wide character at the edge are shaded.
+            let from = from - u16::from(from < rect.right() && halves(from));
+            let to = to + u16::from(halves(to));
+            for col in from..to.min(cols) {
+                let idx = usize::from(row) * usize::from(cols) + usize::from(col);
+                let mut cell = grid.cells()[idx];
+                cell.fg = darken(cell.fg);
+                cell.bg = darken(cell.bg);
+                grid.set(col, row, cell);
+            }
         };
 
-        for r in (rect.y + 1)..=rect.bottom() {
-            apply(grid, rect.right(), r);
-            apply(grid, rect.right().saturating_add(1), r);
+        let right = rect.right();
+        for r in (rect.y + 1)..rect.bottom() {
+            shade(right, right.saturating_add(2), r);
         }
-        for c in (rect.x + 2)..rect.right() {
-            apply(grid, c, rect.bottom());
-        }
+        shade(rect.x + 2, right.saturating_add(2), rect.bottom());
     }
 
     /// Draws a vertical scrollbar at column `col`, rows `y..y+height`.
@@ -897,7 +1031,9 @@ impl<'a> ChromePainter<'a> {
         }
     }
 
-    /// Draws a button with optional default `{ }` markers, `&` hotkey highlight, and NU8 3D shadow.
+    /// Draws a button with `&` hotkey highlight and NU8 3D shadow. A leading `[key]` or `(key)`
+    /// becomes a solid or an outlined keycap. Classic chrome keeps the hint as text and puts a
+    /// label without one in parentheses.
     /// Returns the visual width of the button label (excluding trailing shadow cell).
     pub fn draw_button(
         &self,
@@ -935,16 +1071,30 @@ impl<'a> ChromePainter<'a> {
         };
 
         let modern = self.palette.chrome.style == ChromeStyle::F9;
-        let formatted = if modern {
-            format!("   {label}   ")
-        } else if state.is_default {
-            format!(" {{ {label} }} ")
+        let name = label.trim();
+        let keyed = name.starts_with(['[', '(']);
+        let classic = self.palette.chrome.style == ChromeStyle::Classic;
+        let framed = if !classic || keyed {
+            format!("  {label}  ")
         } else {
-            format!(" [ {label} ] ")
+            // Keep the blanks of a hidden key hint outside the parentheses.
+            label.replacen(name, &format!("( {name} )"), 1)
+        };
+        let formatted = if state.compact {
+            framed
+        } else {
+            format!(" {framed} ")
         };
         let bounds = Rect::new(0, 0, grid.cols(), grid.rows());
         let end_x = draw_hotkey_text(grid, bounds, x, y, &formatted, colors, hi_colors);
         let width = end_x.saturating_sub(x);
+
+        if !classic && let Some(last) = name.find([']', ')']).filter(|_| keyed) {
+            let start = x + if state.compact { 2 } else { 3 };
+            let len = u16::try_from(last + 1).unwrap_or(0);
+            let solid = name.starts_with('[') && !state.disabled;
+            mark_keycap(grid, start, start + len, y, solid);
+        }
 
         if modern {
             let mut flags = cell_flags::F9_BUTTON;
@@ -955,39 +1105,132 @@ impl<'a> ChromePainter<'a> {
             return width;
         }
 
-        if self.palette.chrome.button_shadows && width > 0 {
-            let shadow_pair = ColorPair::new(RgbColor::rgb(0, 0, 0), backdrop_bg);
-            self.put_chrome_glyph(
-                grid,
-                end_x,
-                y,
-                CustomGlyph::ButtonShadowRight,
-                shadow_pair,
-                0,
-                true,
-            );
+        if self.palette.chrome.button_shadows && !state.on_border && width > 0 {
+            self.put_button_shadow(grid, end_x, y, CustomGlyph::ButtonShadowRight, backdrop_bg);
             for c in (x + 1)..end_x {
-                self.put_chrome_glyph(
+                self.put_button_shadow(
                     grid,
                     c,
                     y + 1,
                     CustomGlyph::ButtonShadowBottom,
-                    shadow_pair,
-                    0,
-                    true,
+                    backdrop_bg,
                 );
             }
-            self.put_chrome_glyph(
+            self.put_button_shadow(
                 grid,
                 end_x,
                 y + 1,
                 CustomGlyph::ButtonShadowCorner,
-                shadow_pair,
-                0,
-                true,
+                backdrop_bg,
             );
         }
         width
+    }
+
+    /// Draws `(key) label` buttons in the bottom border of `frame`, at the right in F9 chrome and
+    /// in the middle in the others, and returns where they went. Those that do not fit are left
+    /// out from the end. Use it for every button in a frame, with `menu` for frames in the menu
+    /// colors.
+    pub fn draw_frame_buttons(
+        &self,
+        grid: &mut CellGrid,
+        frame: Rect,
+        labels: &[&str],
+        colors: ColorPair,
+        menu: bool,
+    ) -> Vec<Rect> {
+        let style = self.palette.chrome.style;
+        let (rects, compact) = frame_button_rects(frame, labels, style);
+        // The Classic line stops short of the buttons. The others run up to them.
+        if style == ChromeStyle::Classic
+            && let (Some(first), Some(last)) = (rects.first(), rects.last())
+        {
+            let row = Rect::new(first.x - 1, first.y, last.right() - first.x + 2, 1);
+            fill_rect(grid, row, ' ', colors.fg, colors.bg, 0);
+        }
+        for (rect, label) in rects.iter().zip(labels) {
+            if style == ChromeStyle::F9 {
+                self.draw_bead(grid, rect.x, rect.y, label, colors, menu);
+                continue;
+            }
+            let state = ButtonVisualState {
+                focused: false,
+                is_default: false,
+                disabled: false,
+                compact,
+                on_border: true,
+            };
+            self.draw_button(grid, rect.x, rect.y, label, state, colors.bg);
+        }
+        rects
+    }
+
+    /// Draws a button that the frame line of F9 chrome opens around, [`bead_width`] cells wide.
+    fn draw_bead(
+        self,
+        grid: &mut CellGrid,
+        x: u16,
+        y: u16,
+        label: &str,
+        frame: ColorPair,
+        menu: bool,
+    ) {
+        let (text, key) = if menu {
+            (self.palette.menu_text, self.palette.menu_highlight)
+        } else {
+            (self.palette.dialog_text, self.palette.dialog_text_highlight)
+        };
+        // Some themes have a highlight that is too faint for a whole word.
+        let key = if key.fg.contrast(frame.bg) >= 3.0 {
+            key.fg
+        } else {
+            text.fg
+        };
+        let (keys, name) = bead_parts(label);
+        let end = x + bead_width(label);
+        let bounds = Rect::new(x, y, end - x, 1);
+        fill_rect(grid, bounds, ' ', frame.fg, frame.bg, 0);
+        let mut at = x + 1;
+        for (part, fg) in [(keys, key), (name, text.fg)] {
+            if !part.is_empty() {
+                put_str_clipped(grid, bounds, at, y, part, fg, frame.bg, 0);
+                at += str_display_width(part) + 1;
+            }
+        }
+        mark_f9_surface(grid, x, end, y, cell_flags::F9_BEAD, frame.bg);
+    }
+
+    /// Writes one cell of a button's shadow. A frame drawn before the button stays whole.
+    fn put_button_shadow(
+        &self,
+        grid: &mut CellGrid,
+        col: u16,
+        row: u16,
+        glyph: CustomGlyph,
+        backdrop: RgbColor,
+    ) {
+        if col >= grid.cols() || row >= grid.rows() {
+            return;
+        }
+        let mut under =
+            grid.cells()[usize::from(row) * usize::from(grid.cols()) + usize::from(col)];
+        if under.codepoint == CustomGlyph::OuterBottom as u32 {
+            under.codepoint = if glyph == CustomGlyph::ButtonShadowBottom {
+                CustomGlyph::OuterBottomShadow as u32
+            } else {
+                CustomGlyph::OuterBottomShadowCorner as u32
+            };
+            grid.set(col, row, under);
+            return;
+        }
+        let framed = matches!(
+            CustomGlyph::fallback_char(under.codepoint),
+            '═' | '║' | '╟' | '╢' | '╚' | '╝'
+        );
+        if !framed {
+            let colors = ColorPair::new(RgbColor::rgb(0, 0, 0), backdrop);
+            self.put_chrome_glyph(grid, col, row, glyph, colors, 0, true);
+        }
     }
 
     /// Draws a checkbox (`U+E040`/`U+E041`/`U+E042` or `[ ]`/`[x]`/`[?]`) followed by its label.
@@ -1113,7 +1356,23 @@ impl<'a> ChromePainter<'a> {
         if row >= grid.rows() || min_width < 2 {
             return;
         }
-        let modern = self.palette.chrome.style == ChromeStyle::F9 && min_width >= 5;
+        // Narrower slots have no room for a pill around the key and a label.
+        let modern = self.palette.chrome.style == ChromeStyle::F9 && min_width >= 8;
+        let fits = |idx: usize, label: &str, free: u16| {
+            let digits = if idx < 9 { 1 } else { 2 };
+            digits + str_display_width(label) + free <= keybar_slot(cols, idx).1
+        };
+        // The number and its label are apart in every slot or in none.
+        let spaced = modern && (0..FUNCTION_KEYS).all(|idx| fits(idx, labels[idx], 3));
+        let margin = if modern { 2 } else { 0 };
+        let labels: [&str; FUNCTION_KEYS] = std::array::from_fn(|idx| {
+            let label = labels[idx];
+            if fits(idx, label, margin) {
+                label
+            } else {
+                short_label(label).unwrap_or(label)
+            }
+        });
         let bar_bg = if modern {
             self.palette.keybar_num.bg
         } else {
@@ -1141,10 +1400,7 @@ impl<'a> ChromePainter<'a> {
                     self.palette.keybar_text.bg,
                     0,
                 );
-                let combined = if !label.is_empty()
-                    && usize::from(num_len) + 1 + usize::from(str_display_width(label))
-                        < usize::from(slot_w)
-                {
+                let combined = if spaced {
                     format!("{num} {label}")
                 } else {
                     format!("{num}{label}")
@@ -1190,6 +1446,92 @@ impl<'a> ChromePainter<'a> {
                 );
             }
         }
+    }
+}
+
+/// Splits a `(key) label` into its key and its name.
+fn bead_parts(label: &str) -> (&str, &str) {
+    label
+        .strip_prefix('(')
+        .and_then(|rest| rest.split_once(')'))
+        .map_or(("", label), |(keys, name)| (keys, name.trim_start()))
+}
+
+/// Where [`ChromePainter::draw_frame_buttons`] puts its buttons, and whether they are compact.
+fn frame_button_rects(frame: Rect, labels: &[&str], style: ChromeStyle) -> (Vec<Rect>, bool) {
+    let beads = style == ChromeStyle::F9;
+    let width = |label: &str, compact| {
+        if beads {
+            bead_width(label)
+        } else {
+            button_width(label, compact)
+        }
+    };
+    // The corners and one cell on both sides stay free.
+    let room = frame.width.saturating_sub(4);
+    for count in (1..=labels.len()).rev() {
+        let labels = &labels[..count];
+        let total = |compact| labels.iter().map(|label| width(label, compact)).sum();
+        let gaps = u16::try_from(count - 1).unwrap_or(0);
+        let spacing = if beads {
+            (1..=3)
+                .rev()
+                .find(|gap| total(false) + gap * gaps <= room)
+                .map(|gap| (false, gap))
+        } else {
+            button_spacing(room, count, total)
+        };
+        let Some((compact, gap)) = spacing else {
+            continue;
+        };
+        let used = total(compact) + gap * gaps;
+        let mut x = if beads {
+            // Up to three cells of the line stay visible before the corner.
+            frame.right() - 2 - (room - used).min(2) - used
+        } else {
+            frame.x + (frame.width - used) / 2
+        };
+        let rects = labels
+            .iter()
+            .map(|label| {
+                let rect = Rect::new(x, frame.bottom() - 1, width(label, compact), 1);
+                x = rect.right() + gap;
+                rect
+            })
+            .collect();
+        return (rects, compact);
+    }
+    (Vec::new(), false)
+}
+
+/// The width of a button drawn with [`ChromePainter::draw_bead`].
+fn bead_width(label: &str) -> u16 {
+    let (keys, name) = bead_parts(label);
+    let keys = if keys.is_empty() {
+        0
+    } else {
+        str_display_width(keys) + 1
+    };
+    keys + str_display_width(name) + 2
+}
+
+// The bracket cells at both ends become the blank rim of the keycap.
+fn mark_keycap(grid: &mut CellGrid, start: u16, end: u16, row: u16, solid: bool) {
+    let end = end.min(grid.cols());
+    if row >= grid.rows() {
+        return;
+    }
+    let row_start = usize::from(row) * usize::from(grid.cols());
+    for col in start..end {
+        let mut cell = grid.cells()[row_start + usize::from(col)];
+        cell.flags |= cell_flags::KEYCAP;
+        if col == start || col + 1 == end {
+            cell.codepoint = u32::from(' ');
+        }
+        if solid {
+            std::mem::swap(&mut cell.fg, &mut cell.bg);
+        }
+        grid.set(col, row, cell);
     }
 }
 
@@ -1336,6 +1678,34 @@ mod tests {
         assert_ne!(kb.cells()[0].flags & cell_flags::F9_SURFACE_START, 0);
         assert_eq!(kb.cells()[0].bg, classic.keybar_num.bg);
         assert_eq!(kb.cells()[1].bg, classic.keybar_text.bg);
+
+        let labels = [
+            "Palette", "Menu", "View", "Edit", "Copy", "RenMov", "Mkdir", "Delete", "Menu", "Quit",
+            "", "Screen",
+        ];
+        for (cols, first, sixth) in [
+            (80, "1Cmds", "6RenMov"),
+            (100, "1Cmds", "6Move"),
+            (110, "1Palette", "6RenMov"),
+            (140, "1 Palette", "6 RenMov"),
+        ] {
+            let mut bar = CellGrid::new(cols, 1);
+            painter.draw_keybar(&mut bar, 0, labels);
+            let slot = |index: usize| {
+                let (x, width) = keybar_slot(cols, index);
+                extract_plain_text(&bar, Rect::new(x, 0, width, 1))
+            };
+            assert_eq!(slot(0).trim(), first);
+            assert_eq!(slot(5).trim(), sixth);
+            if cols >= 96 {
+                for (index, label) in labels.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
+                    let (x, width) = keybar_slot(cols, index);
+                    let end = usize::from(x + width) - 1;
+                    assert_eq!(bar.cells()[usize::from(x)].codepoint, u32::from(' '));
+                    assert_eq!(bar.cells()[end].codepoint, u32::from(' '), "{label} {cols}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -1352,6 +1722,8 @@ mod tests {
                 focused: true,
                 is_default: true,
                 disabled: false,
+                compact: false,
+                on_border: false,
             },
             classic.dialog_box.bg,
         );
@@ -1392,6 +1764,8 @@ mod tests {
                 focused: true,
                 is_default: true,
                 disabled: false,
+                compact: false,
+                on_border: false,
             },
             nu8.dialog_box.bg,
         );
@@ -1401,5 +1775,30 @@ mod tests {
             grid.cells()[shadow_idx].codepoint,
             CustomGlyph::ButtonShadowRight as u32
         );
+
+        painter.draw_outer_box(
+            &mut grid,
+            Rect::new(1, 0, 2 + width, 3),
+            nu8.dialog_box,
+            nu8.dialog_title,
+            None,
+            false,
+        );
+        let frame = extract_plain_text(&grid, Rect::new(0, 0, 30, 3));
+        for focused in [false, true] {
+            let state = ButtonVisualState {
+                focused,
+                is_default: false,
+                disabled: false,
+                compact: false,
+                on_border: false,
+            };
+            painter.draw_button(&mut grid, 2, 1, "&OK", state, nu8.dialog_box.bg);
+            let drawn = extract_plain_text(&grid, Rect::new(0, 0, 30, 3));
+            assert_eq!(drawn, frame);
+        }
+        let below = &grid.cells()[usize::from(grid.cols()) * 2 + 3];
+        assert_eq!(below.codepoint, CustomGlyph::OuterBottomShadow as u32);
+        assert_eq!(below.fg, nu8.dialog_box.fg);
     }
 }

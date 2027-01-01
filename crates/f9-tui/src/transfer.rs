@@ -199,7 +199,7 @@ pub fn copy_dialog(spec: &CopyDialogSpec<'_>) -> Dialog {
     separator(&mut dlg, 14);
     let accept = format!("&{}", spec.title);
     button(&mut dlg, "ok", 6, 15, Button::new(accept).default_button());
-    let mut tree = Button::new("F10-&Tree");
+    let mut tree = Button::new("(F10) &Tree");
     tree.disabled = !caps.target_tree;
     button(&mut dlg, "tree", 19, 15, tree);
     let mut filter = Button::new("&Filter");
@@ -250,41 +250,40 @@ pub fn conflict_dialog(
     can_resume: bool,
 ) -> Dialog {
     let mut dlg =
-        Dialog::new("File Already Exists", 72, 14).with_kind(DialogKind::TransferConflict);
+        Dialog::new("File Already Exists", 80, 16).with_kind(DialogKind::TransferConflict);
     dlg.warning_style = true;
-    label(&mut dlg, "lbl_target", 2, 1, 66, end_of(target, 66));
+    label(&mut dlg, "lbl_target", 2, 1, 74, end_of(target, 74));
     separator(&mut dlg, 2);
-    label(&mut dlg, "lbl_new", 2, 3, 56, format!("New:      {new}"));
-    button(&mut dlg, "view_new", 59, 3, Button::new("View"));
+    label(&mut dlg, "lbl_new", 2, 3, 64, format!("New:      {new}"));
+    button(&mut dlg, "view_new", 67, 3, Button::new("View"));
     label(
         &mut dlg,
         "lbl_old",
         2,
-        4,
-        56,
+        5,
+        64,
         format!("Existing: {existing}"),
     );
-    button(&mut dlg, "view_old", 59, 4, Button::new("View"));
-    separator(&mut dlg, 5);
-    check(&mut dlg, "remember", 6, "Re&member my choice", false, true);
-    label(&mut dlg, "lbl_name", 2, 7, 12, "Rename to:");
+    button(&mut dlg, "view_old", 67, 5, Button::new("View"));
+    separator(&mut dlg, 6);
+    check(&mut dlg, "remember", 7, "Re&member my choice", false, true);
+    label(&mut dlg, "lbl_name", 2, 8, 12, "Rename to:");
     add(
         &mut dlg,
         "new_name",
         14,
-        7,
-        54,
+        8,
+        62,
         WidgetKind::TextInput(TextInput::new(suggested_name)),
     );
-    separator(&mut dlg, 8);
-    let mut x = 2;
-    for (id, text, enabled) in [
-        ("overwrite", "&Overwrite", true),
-        ("skip", "&Skip", true),
-        ("rename", "&Rename", true),
-        ("append", "&Append", can_append),
-        ("resume", "Res&ume", can_resume),
-        ("cancel", "Cancel", true),
+    separator(&mut dlg, 9);
+    for (id, text, x, y, enabled) in [
+        ("overwrite", "&Overwrite", 2, 10, true),
+        ("skip", "&Skip", 22, 10, true),
+        ("rename", "&Rename", 42, 10, true),
+        ("append", "&Append", 2, 12, can_append),
+        ("resume", "Res&ume", 22, 12, can_resume),
+        ("cancel", "Cancel", 42, 12, true),
     ] {
         let mut choice = Button::new(text);
         choice.disabled = !enabled;
@@ -293,9 +292,7 @@ pub fn conflict_dialog(
             "cancel" => choice = choice.cancel_button(),
             _ => {}
         }
-        let width = u16::try_from(choice.label.replace('&', "").chars().count() + 4).unwrap_or(12);
-        button(&mut dlg, id, x, 9, choice);
-        x += width + 1;
+        button(&mut dlg, id, x, y, choice);
     }
     // Enter must not overwrite anything by accident.
     dlg.focused_index = dlg

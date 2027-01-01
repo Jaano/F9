@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::buffer::Rect;
+use crate::buffer::{Rect, shorten_middle};
 use crate::chrome::CheckState;
 use crate::dialog::{Dialog, DialogKind, DialogPayload};
 use crate::widgets::{Button, Checkbox, ComboBox, TextInput, WidgetId, WidgetKind};
@@ -38,7 +38,7 @@ pub const FILE_FLAGS: [FileFlag; 12] = [
     flag(0x0000_0001, "nodump", "Do not dump this file", false),
     flag(0x0000_0002, "uimmutable", "File may not be changed", false),
     flag(0x0000_0004, "uappend", "Writes may only append", false),
-    flag(0x0000_0008, "opaque", "Directory is opaque", false),
+    flag(0x0000_0008, "opaque", "Folder is opaque", false),
     flag(
         0x0000_0010,
         "uunlink",
@@ -159,7 +159,7 @@ fn flag_state(form: &AttributesForm, id: &str) -> CheckState {
 #[must_use]
 pub fn attributes_dialog(form: AttributesForm) -> Dialog {
     let mut dlg = Dialog::new("File Attributes", 64, 24).with_kind(DialogKind::FileAttributes);
-    let target = format!("Change attributes for {}", form.name);
+    let target = format!("Change attributes for {}", shorten_middle(&form.name, 38));
     text(&mut dlg, "lbl_name", 1, 0, 60, target);
     let information = format!("Information  {}", form.information);
     text(&mut dlg, "lbl_info", 1, 1, 60, information);
@@ -209,7 +209,7 @@ pub fn attributes_dialog(form: AttributesForm) -> Dialog {
             state_box(label, form.mode[bit]),
         );
     }
-    text(&mut dlg, "lbl_mode", 1, 11, 10, "&Octal");
+    text(&mut dlg, "lbl_mode", 1, 11, 10, "Octal");
     let octal = TextInput::new(octal_of(&form.mode));
     add(&mut dlg, "mode", 12, 11, 8, WidgetKind::TextInput(octal));
     let octal_index = dlg.widgets.len() - 1;

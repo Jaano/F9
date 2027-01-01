@@ -158,7 +158,7 @@ mod tests {
         driver.send_key(KeyCode::Function(1));
         assert!(driver.shell.command_palette.open);
         assert!(driver.contains_text("Help \u{2014} File panels (4/4)"));
-        assert!(driver.contains_text("Type to filter commands or hotkeys..."));
+        assert!(driver.contains_text("Type to filter commands or hotkeys…"));
         driver.type_text("f5 copy");
         assert!(driver.contains_text("File panels (1/4)"));
         driver.send_key(KeyCode::Escape);
@@ -419,7 +419,7 @@ mod tests {
         let mut menu = TuiShell::change_location_dialog(rows, BTreeSet::from([0, 3]), 95);
         let screen = Rect::new(0, 0, 100, 30);
         assert_eq!(menu.width, 48 + 4);
-        assert_eq!(menu.frame_rect(screen).x, 100 - menu.width);
+        assert_eq!(menu.frame_rect(screen).x, 100 - menu.outer_width());
         menu.anchor_x = Some(5);
         assert_eq!(menu.frame_rect(screen).x, 5);
         for (code, expected) in [
@@ -458,13 +458,115 @@ mod tests {
             ));
         }
 
+        let user_menu = TuiShell::user_menu_dialog(vec!["&g Git".to_owned()]);
+        let screens = TuiShell::screens_dialog(vec!["Panels".to_owned()]);
+        let mut nu8 = ThemePalette::nu8_default();
+        for style in [
+            f9_contracts::ChromeStyle::F9,
+            f9_contracts::ChromeStyle::Nu8,
+            f9_contracts::ChromeStyle::Classic,
+        ] {
+            nu8.chrome.style = style;
+            let classic = style == f9_contracts::ChromeStyle::Classic;
+            let beads = style == f9_contracts::ChromeStyle::F9;
+            let location = vec![
+                ("(Ctrl+N) Bookmarks", "bookmarks"),
+                ("(Del) Eject", "eject"),
+                ("(Esc) Close", "cancel"),
+            ];
+            let folders = vec![
+                ("(Ctrl+Enter) Copy", "command_line"),
+                ("(Shift+Enter) Keep", "no_record"),
+                ("(Ctrl+Shift+Enter) Opposite", "opposite"),
+                ("(Esc) Close", "cancel"),
+            ];
+            let close = vec![("(Esc) Close", "cancel")];
+            for (menu, buttons, cols, labels, padding) in [
+                (&user_menu, &close, 100, 1, 3),
+                (&screens, &close, 100, 1, 3),
+                (&empty, &close, 100, 1, 3),
+                (&menu, &location, 100, 3, 3),
+                (&menu, &location, 44, 2, 2),
+                (&menu, &location, 40, if beads { 2 } else { 1 }, 3),
+                (&dialog, &folders, 100, 4, 2),
+                (&dialog, &folders, 80, if beads { 4 } else { 3 }, 2),
+                (&dialog, &folders, 60, 2, 3),
+            ] {
+                let mut menu = menu.clone();
+                let screen = Rect::new(0, 0, cols, 12);
+                let mut grid = f9_contracts::CellGrid::new(cols, 12);
+                menu.render(&mut grid, screen, &crate::chrome::ChromePainter::new(&nu8));
+                let frame = menu.frame_rect(screen);
+                let row = frame.bottom() - 1;
+                let line: Vec<char> = extract_plain_text(&grid, Rect::new(0, row, cols, 1))
+                    .chars()
+                    .collect();
+                assert_eq!(menu.widgets[0].rect.width, menu.outer_width() - 2);
+                for (index, (label, id)) in buttons.iter().enumerate() {
+                    let label: Vec<char> = if classic {
+                        label.chars().collect()
+                    } else if beads {
+                        let label = label.replace('(', " ").replace(')', "");
+                        format!("{label} ").chars().collect()
+                    } else {
+                        label.replace(['(', ')'], " ").chars().collect()
+                    };
+                    let col = line.windows(label.len()).position(|text| text == label);
+                    assert_eq!(col.is_some(), index < labels, "{style:?} {cols} {id}");
+                    let Some(col) = col else { continue };
+                    let cell = grid.cells()[usize::from(row) * usize::from(cols) + col];
+                    let keycap = cell.flags & f9_contracts::cell_flags::KEYCAP != 0;
+                    assert_eq!(keycap, !classic && !beads);
+                    if beads {
+                        let start = f9_contracts::cell_flags::F9_SURFACE_START;
+                        assert_ne!(cell.flags & start, 0);
+                        assert_eq!(cell.fg, nu8.menu_box.fg);
+                        let end = col + label.len();
+                        assert!([line[col - 1], line[end]].iter().all(|&ch| ch == '═'));
+                    }
+                    for col in [col, col + label.len() - 1] {
+                        let col = u16::try_from(col).unwrap();
+                        let expected = if *id == "cancel" {
+                            DialogOutcome::Cancelled
+                        } else {
+                            DialogOutcome::Accepted(WidgetId(id))
+                        };
+                        assert_eq!(
+                            menu.clone().handle_input(&click(col, row), screen),
+                            expected
+                        );
+                    }
+                }
+                assert!(matches!(line[usize::from(frame.x)], '╚' | '╰'), "{line:?}");
+                assert_eq!(
+                    menu.clone().handle_input(&click(frame.x, row), screen),
+                    DialogOutcome::Running
+                );
+                let start = line.iter().position(|ch| !matches!(ch, ' ' | '╚' | '═'));
+                if beads {
+                    let end: String = line[..usize::from(frame.right())].iter().collect();
+                    let corner = if cols == 80 {
+                        " ═╝"
+                    } else {
+                        " ═══╝"
+                    };
+                    assert!(end.ends_with(corner), "{end}");
+                }
+                let padding = if beads { 0 } else { padding };
+                let beside = line[start.unwrap() - usize::from(!classic) - padding - 1];
+                assert_eq!(beside == '═', !classic, "{line:?}");
+                let shadow = f9_contracts::CustomGlyph::ButtonShadowBottom as u32;
+                assert!(grid.cells().iter().all(|cell| cell.codepoint != shadow));
+            }
+        }
+
         let long = format!(
             "Cannot open folder: {} {}",
             "x".repeat(150),
             "word ".repeat(200)
         );
         for (message, expected) in [
-            ("Mkdir failed: exists", vec!["Mkdir failed: exists"]),
+            ("Already exists", vec!["Already exists"]),
             (long.as_str(), Vec::new()),
         ] {
             let dialog = TuiShell::error_dialog("Error", message);
@@ -509,6 +611,141 @@ mod tests {
             assert_eq!(used(palette.warn_box.bg), red);
             assert_eq!(used(palette.dialog_box.bg), !red);
         }
+        let name = format!("{}end.txt", "long ".repeat(12));
+        let links = f9_contracts::LinkCapabilities::all_local();
+        for mut dialog in [
+            TuiShell::open_with_dialog(&name, Vec::new()),
+            TuiShell::create_link_dialog(&name, "l", links),
+        ] {
+            let mut grid = f9_contracts::CellGrid::new(80, 25);
+            let container = Rect::new(0, 0, 80, 25);
+            let painter = crate::chrome::ChromePainter::new(&palette);
+            dialog.render(&mut grid, container, &painter);
+            assert!(extract_plain_text(&grid, container).contains("end.txt"));
+        }
+
+        let screen = Rect::new(0, 0, 80, 25);
+        let conflict =
+            || crate::transfer::conflict_dialog("/tmp/a", "old", "new", "a (2)", true, true);
+        for (mut dialog, hints) in [
+            (
+                TuiShell::terminate_confirm_dialog("?"),
+                vec![
+                    (
+                        " Enter  Kill (SIGTERM)",
+                        DialogOutcome::Accepted(WidgetId("ok")),
+                    ),
+                    ("Force Kill", DialogOutcome::Accepted(WidgetId("force"))),
+                    (" Esc  Cancel", DialogOutcome::Cancelled),
+                ],
+            ),
+            (
+                conflict(),
+                vec![
+                    ("Overwrite", DialogOutcome::Accepted(WidgetId("overwrite"))),
+                    (" Enter  Skip", DialogOutcome::Accepted(WidgetId("skip"))),
+                    ("Resume", DialogOutcome::Accepted(WidgetId("resume"))),
+                    (" Esc  Cancel", DialogOutcome::Cancelled),
+                ],
+            ),
+        ] {
+            let painter = crate::chrome::ChromePainter::new(&palette);
+            let mut grid = f9_contracts::CellGrid::new(80, 25);
+            dialog.render(&mut grid, screen, &painter);
+            let lines: Vec<Vec<char>> = extract_plain_text(&grid, screen)
+                .lines()
+                .map(|line| line.chars().collect())
+                .collect();
+            let frame = dialog.frame_rect(screen);
+            for row in frame.y + 1..frame.bottom() - 1 {
+                let border = lines[usize::from(row)][usize::from(frame.right() - 1)];
+                assert!(matches!(border, '║' | '╢'), "{border}");
+            }
+            let buttons: Vec<_> = (0..dialog.widgets.len())
+                .filter(|&index| matches!(dialog.widgets[index].kind, WidgetKind::Button(_)))
+                .map(|index| dialog.placed_rect(index, dialog.outer_width() - 2))
+                .collect();
+            for pair in buttons.windows(2) {
+                let [(left, compact), (right, _)] = [pair[0], pair[1]];
+                assert!(!compact);
+                assert!(left.y + 1 < right.y || left.right() < right.x);
+            }
+            for (hint, expected) in hints {
+                let hint: Vec<char> = hint.chars().collect();
+                let (row, col) = lines
+                    .iter()
+                    .enumerate()
+                    .find_map(|(row, line)| {
+                        let col = line.windows(hint.len()).position(|text| text == hint)?;
+                        Some((row, col))
+                    })
+                    .unwrap_or_else(|| panic!("{hint:?} is drawn"));
+                let cells = &grid.cells()[row * usize::from(grid.cols()) + col..][..hint.len()];
+                let keycap: Vec<_> = cells
+                    .iter()
+                    .take_while(|cell| cell.flags & f9_contracts::cell_flags::KEYCAP != 0)
+                    .collect();
+                let key: String = hint[..keycap.len()].iter().collect();
+                assert_eq!(key.is_empty(), hint[0] != ' ');
+                if !key.is_empty() {
+                    assert!(matches!(key.as_str(), " Enter " | " Esc "), "{key:?}");
+                    let solid = keycap[0].bg != cells[keycap.len()].bg;
+                    assert_eq!(solid, key == " Enter ");
+                }
+                for col in [col, col + hint.len() - 1] {
+                    let click = InputEvent::MouseDown {
+                        col: u16::try_from(col).unwrap(),
+                        row: u16::try_from(row).unwrap(),
+                        button: f9_contracts::MouseButton::Left,
+                        modifiers: Modifiers::NONE,
+                    };
+                    assert_eq!(dialog.clone().handle_input(&click, screen), expected);
+                }
+            }
+            dialog.focused_index = dialog
+                .widgets
+                .iter()
+                .position(|widget| widget.id == WidgetId("cancel"));
+            let mut grid = f9_contracts::CellGrid::new(80, 25);
+            dialog.render(&mut grid, screen, &painter);
+            assert!(!extract_plain_text(&grid, screen).contains("Enter"));
+
+            let mut classic = palette.clone();
+            classic.chrome.style = f9_contracts::ChromeStyle::Classic;
+            dialog.render(
+                &mut grid,
+                screen,
+                &crate::chrome::ChromePainter::new(&classic),
+            );
+            let text = extract_plain_text(&grid, screen);
+            assert!(text.contains("(Esc) Cancel") && !text.contains("Enter"));
+            dialog.focused_index = None;
+            dialog.render(
+                &mut grid,
+                screen,
+                &crate::chrome::ChromePainter::new(&classic),
+            );
+            assert!(extract_plain_text(&grid, screen).contains("[Enter] "));
+        }
+
+        let window = Rect::new(0, 0, 60, 16);
+        let mut dialog = TuiShell::sample_copy_dialog();
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..dialog.widgets.len() {
+            let mut grid = f9_contracts::CellGrid::new(60, 16);
+            let painter = crate::chrome::ChromePainter::new(&palette);
+            dialog.render(&mut grid, window, &painter);
+            let text = extract_plain_text(&grid, window);
+            assert!(text.contains("Cancel"), "{text}");
+            assert!(text.contains(['▲', '▼']), "{text}");
+            for word in ["Copy selected items to", "With symlinks", "Use filter"] {
+                if text.contains(word) {
+                    seen.insert(word);
+                }
+            }
+            dialog.move_focus(true);
+        }
+        assert_eq!(seen.len(), 3, "{seen:?}");
 
         let mut dialog = Dialog::new("Buttons", 60, 9);
         let mut disabled = Button::new("Off");
@@ -615,6 +852,39 @@ mod tests {
         );
         assert_eq!(driver.shell.command_palette.selected, 9);
         assert_eq!(driver.shell.command_palette.filter.cursor, 0);
+
+        let mut theme = ThemePalette::nu8_default();
+        for (style, close) in [
+            (f9_contracts::ChromeStyle::F9, "═ Esc Close ═"),
+            (f9_contracts::ChromeStyle::Nu8, "═    Esc  Close   ═"),
+            (f9_contracts::ChromeStyle::Classic, "═    (Esc) Close    ═"),
+        ] {
+            theme.chrome.style = style;
+            let mut palette = driver.shell.command_palette.clone();
+            let screen = Rect::new(0, 0, 100, 14);
+            let mut grid = f9_contracts::CellGrid::new(100, 14);
+            palette.render(
+                &mut grid,
+                screen,
+                &crate::chrome::ChromePainter::new(&theme),
+            );
+            let row: Vec<char> = extract_plain_text(&grid, Rect::new(0, 12, 100, 1))
+                .chars()
+                .collect();
+            let close: Vec<char> = close.chars().collect();
+            let col = row.windows(close.len()).position(|text| text == close);
+            let col = col.unwrap_or_else(|| panic!("{style:?}: {row:?}"));
+            for (col, open) in [(col, true), (col + close.len() / 2, false)] {
+                let click = InputEvent::MouseDown {
+                    col: u16::try_from(col).unwrap(),
+                    row: 12,
+                    button: f9_contracts::MouseButton::Left,
+                    modifiers: Modifiers::NONE,
+                };
+                palette.handle_input_in(&click, screen);
+                assert_eq!(palette.open, open);
+            }
+        }
         driver.send_key(KeyCode::Escape);
 
         let items: Vec<_> = (0..30)

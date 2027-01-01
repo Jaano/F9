@@ -320,11 +320,16 @@ impl Panels {
             let count = failures.len();
             cx.shell.report_error(
                 "Error",
-                format!("Failed to update attributes on {count} item(s): {first}"),
+                format!(
+                    "Failed to update attributes on {}: {first}",
+                    count_of(count, "item")
+                ),
             );
         } else if denied.is_empty() && updated > 0 {
-            cx.shell
-                .set_status(format!("Updated attributes on {updated} item(s)"));
+            cx.shell.set_status(format!(
+                "Updated attributes on {}",
+                count_of(updated, "item")
+            ));
         }
         if !denied.is_empty() {
             cx.emit(Event::PermissionDenied(Box::new(

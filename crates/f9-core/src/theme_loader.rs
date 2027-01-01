@@ -129,6 +129,18 @@ impl ThemeLoader {
         Ok(spec)
     }
 
+    /// Use when no theme file for [`f9_contracts::DEFAULT_THEME_NAME`] can be loaded from disk.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the embedded theme file is not valid, which the tests rule out.
+    #[must_use]
+    pub fn embedded_default() -> ThemeSpec {
+        let doc: ThemeFileDoc = toml::from_str(include_str!("../../../themes/F9 Classic.toml"))
+            .expect("the embedded default theme parses");
+        ThemeSpec::from(doc)
+    }
+
     pub fn validate_theme(path: &Path, spec: &ThemeSpec) -> Result<(), ThemeError> {
         if spec.manifest.name.trim().is_empty() {
             return Err(ThemeError::Validation {

@@ -7,6 +7,7 @@ use f9_core::{
 use f9_mod_netfs::NetFsBackend;
 use f9_tui::{
     CopyDialogSpec, EXISTING_CHOICES, SYMLINK_CHOICES, copy_dialog, focus_filter, set_destination,
+    shorten_middle,
 };
 
 use super::background::{Lane, status};
@@ -103,7 +104,7 @@ impl F9Runtime {
             "Copy"
         };
         let what = match targets.as_slice() {
-            [name] => name.clone(),
+            [name] => shorten_middle(name, 46),
             many => format!("{} items", many.len()),
         };
         self.panels_do(super::panels::Panels::sync_active_copy_capabilities);
@@ -131,7 +132,7 @@ impl F9Runtime {
         let dialog = copy_dialog(&CopyDialogSpec {
             kind: DialogKind::Move,
             title: "Rename",
-            prompt: format!("Rename {name} to:"),
+            prompt: format!("Rename {} to:", shorten_middle(name, 46)),
             dest: name,
             caps,
             choices: &self.cx.settings.copy,

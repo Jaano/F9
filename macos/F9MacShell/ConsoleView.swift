@@ -88,6 +88,7 @@ public final class F9ConsoleRenderer {
     private var fallbackGlyphCache: [UInt32: (CTFont, CGGlyph)] = [:]
     private var customGlyphImages: [UInt32: (image: CGImage, isMask: Bool)] = [:]
     public private(set) var pixelArtScaling: Bool = false
+    private var assetFont: (name: String, size: CGFloat)?
 
     private struct ThemeGlyphAssetPayload: Decodable {
         let codepoint: UInt32
@@ -106,8 +107,9 @@ public final class F9ConsoleRenderer {
     }
 
     /// Applies bundled theme fonts (`font.bundled`), `pixel_art_scaling`, and Mask/RGBA PNG/SVG
-    /// custom glyph assets loaded from `f9_runtime_active_theme_assets_json`.
-    public func applyThemeAssets(jsonData: Data) {
+    /// custom glyph assets loaded from `f9_runtime_active_theme_assets_json`. With `keepingZoom`,
+    /// a theme that asks for the same font as the last one keeps the size set with `Cmd++`.
+    public func applyThemeAssets(jsonData: Data, keepingZoom: Bool = false) {
         guard let payload = try? JSONDecoder().decode(ThemeAssetsPayload.self, from: jsonData) else {
             return
         }
@@ -130,7 +132,11 @@ public final class F9ConsoleRenderer {
         }
         if let fam = payload.font_family, !fam.isEmpty {
             let sz = payload.font_size.map { CGFloat($0) } ?? self.fontSize
-            reloadFont(name: fam, size: sz)
+            let unchanged = assetFont.map { $0.name == fam && $0.size == sz } ?? false
+            assetFont = (fam, sz)
+            if !(keepingZoom && unchanged) {
+                reloadFont(name: fam, size: sz)
+            }
         }
     }
 
@@ -200,8 +206,14 @@ public final class F9ConsoleRenderer {
         return (UInt16(min(cols, 512)), UInt16(min(rows, 256)))
     }
 
-    /// Renders `F9GridView` into `ctx` (flipped top-left coordinates), optionally highlighting `quickEdit`.
-    public func render(grid: F9GridView, into ctx: CGContext, quickEdit: QuickEditSelection? = nil) {
+    /// Renders `F9GridView` into `ctx` (flipped top-left coordinates), optionally highlighting `quickEdit`
+    /// and the frame button under `pointer`.
+    public func render(
+        grid: F9GridView,
+        into ctx: CGContext,
+        quickEdit: QuickEditSelection? = nil,
+        pointer: (col: Int, row: Int)? = nil
+    ) {
         guard let cellsPtr = grid.cells, grid.cols > 0, grid.rows > 0 else { return }
         let cols = Int(grid.cols)
         let rows = Int(grid.rows)
@@ -212,7 +224,8 @@ public final class F9ConsoleRenderer {
         ctx.setAllowsFontSmoothing(true)
 
         // Pass 1: Coalesced horizontal background runs + F9 rounded surfaces
-        let f9SurfaceMask = UInt16(F9_CELL_FLAG_F9_BUTTON | F9_CELL_FLAG_F9_CAPTION)
+        let f9SurfaceMask = UInt16(F9_CELL_FLAG_F9_BUTTON | F9_CELL_FLAG_F9_CAPTION | F9_CELL_FLAG_F9_BEAD)
+        let keycapFlag = UInt16(F9_CELL_FLAG_KEYCAP)
         for r in 0..<rows {
             let y = CGFloat(r) * cellHeight
             let rowStart = r * cols
@@ -239,6 +252,12 @@ public final class F9ConsoleRenderer {
                         width: CGFloat(end - c) * cellWidth,
                         height: cellHeight
                     )
+                    if (surfaceKind & UInt16(F9_CELL_FLAG_F9_BEAD)) != 0 {
+                        let pointed = pointer.map { $0.row == r && (c..<end).contains($0.col) } ?? false
+                        drawF9Bead(in: spanRect, fill: backdrop, outline: pointed ? surfaceFg : cell.fg, ctx: ctx)
+                        c = end
+                        continue
+                    }
                     drawF9Surface(
                         in: spanRect,
                         backdrop: backdrop,
@@ -248,14 +267,26 @@ public final class F9ConsoleRenderer {
                         isFocused: isFocused,
                         ctx: ctx
                     )
+                    if isButton {
+                        var at = c + 1
+                        while at < end {
+                            at = (buffer[rowStart + at].flags & keycapFlag) != 0
+                                ? drawKeycap(buffer, rowStart: rowStart, from: at, cols: end, y: y, rounded: true, ctx: ctx)
+                                : at + 1
+                        }
+                    }
                     c = end
+                    continue
+                }
+                if c > 0, (cell.flags & keycapFlag) != 0 {
+                    c = drawKeycap(buffer, rowStart: rowStart, from: c, cols: cols, y: y, rounded: false, ctx: ctx)
                     continue
                 }
                 let bg = cell.bg
                 var end = c + 1
                 while end < cols,
                       sameColor(buffer[rowStart + end].bg, bg),
-                      (buffer[rowStart + end].flags & UInt16(F9_CELL_FLAG_F9_SURFACE_START)) == 0 {
+                      (buffer[rowStart + end].flags & (UInt16(F9_CELL_FLAG_F9_SURFACE_START) | keycapFlag)) == 0 {
                     end += 1
                 }
                 setFill(ctx, bg)
@@ -628,9 +659,81 @@ public final class F9ConsoleRenderer {
         case 0xE04C: // ButtonShadowCorner
             ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: 0.65)
             ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: rect.width * 0.5, height: rect.height * 0.5))
+        case 0xE04D, 0xE04E: // OuterBottomShadow, OuterBottomShadowCorner
+            ctx.fill(CGRect(x: rect.minX, y: rect.maxY - outerStroke, width: rect.width, height: outerStroke))
+            let shadowWidth = cp == 0xE04D ? rect.width : rect.width * 0.5
+            ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: 0.65)
+            ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: shadowWidth, height: rect.height * 0.5))
         default:
             _ = bg
         }
+    }
+
+    /// Renders the keycap that starts at column `from` and returns the column after it.
+    /// The cell before a keycap has the button's own background.
+    private func drawKeycap(
+        _ buffer: UnsafeBufferPointer<F9TextCell>,
+        rowStart: Int,
+        from: Int,
+        cols: Int,
+        y: CGFloat,
+        rounded: Bool,
+        ctx: CGContext
+    ) -> Int {
+        let cell = buffer[rowStart + from]
+        let button = buffer[rowStart + from - 1].bg
+        var end = from + 1
+        while end < cols, (buffer[rowStart + end].flags & UInt16(F9_CELL_FLAG_KEYCAP)) != 0 {
+            end += 1
+        }
+        let span = CGRect(
+            x: CGFloat(from) * cellWidth,
+            y: y,
+            width: CGFloat(end - from) * cellWidth,
+            height: cellHeight
+        )
+        if !rounded {
+            setFill(ctx, button)
+            ctx.fill(span)
+        }
+        let dy = max(2.0, round(cellHeight * (2.0 / 18.0)))
+        let cap = span.insetBy(dx: round(cellWidth * 0.35), dy: dy)
+        let radius = rounded ? min(max(2.0, cellWidth * 0.32), cap.height * 0.45) : 0
+        if !sameColor(cell.bg, button) {
+            setFill(ctx, cell.bg)
+            ctx.addPath(CGPath(roundedRect: cap, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            ctx.fillPath()
+            return end
+        }
+        let edge = cap.insetBy(dx: 0.5, dy: 0.5)
+        let edgeRadius = max(0, radius - 0.5)
+        ctx.saveGState()
+        setStroke(ctx, cell.fg, alpha: 0.6)
+        ctx.setLineWidth(1.0)
+        ctx.addPath(CGPath(roundedRect: edge, cornerWidth: edgeRadius, cornerHeight: edgeRadius, transform: nil))
+        ctx.strokePath()
+        ctx.restoreGState()
+        return end
+    }
+
+    /// Line width of an outer `ChromeStyle::F9` frame.
+    private var f9FrameWidth: CGFloat { max(1.2, cellWidth * 0.13) }
+
+    /// Renders the pill that a `ChromeStyle::F9` frame line opens into around a button.
+    /// It reaches both ends of `spanRect`, where the line meets it.
+    private func drawF9Bead(in spanRect: CGRect, fill: F9RgbColor, outline: F9RgbColor, ctx: CGContext) {
+        setFill(ctx, fill)
+        ctx.fill(spanRect)
+        let dy = max(1.0, round(cellHeight * (1.0 / 18.0)))
+        let edge = spanRect.insetBy(dx: f9FrameWidth * 0.5, dy: dy + f9FrameWidth * 0.5)
+        guard edge.width > edge.height, edge.height > 1.0 else { return }
+        let radius = edge.height * 0.5
+        ctx.saveGState()
+        setStroke(ctx, outline)
+        ctx.setLineWidth(f9FrameWidth)
+        ctx.addPath(CGPath(roundedRect: edge, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        ctx.strokePath()
+        ctx.restoreGState()
     }
 
     /// Renders rounded pill surfaces for `ChromeStyle::F9` buttons, keybar slots, and captions.
@@ -703,7 +806,7 @@ public final class F9ConsoleRenderer {
         bg: F9RgbColor,
         ctx: CGContext
     ) {
-        let outerW = max(1.2, cellWidth * 0.13)
+        let outerW = f9FrameWidth
         let innerW = max(1.0, cellWidth * 0.10)
         let cx = rect.midX
         let cy = rect.midY
@@ -1270,6 +1373,7 @@ public final class F9ConsoleView: NSView, NSTextInputClient {
     private var commandKeysDown: Set<UInt16> = []
     private var quickEditSelection: QuickEditSelection?
     private var quickEditGesture: QuickEditGesture?
+    private var pointer: (col: Int, row: Int)?
     private var markedTextStorage = ""
     private var markedSelectedRange = NSRange(location: 0, length: 0)
     private var handledByIME = false
@@ -1279,6 +1383,11 @@ public final class F9ConsoleView: NSView, NSTextInputClient {
         self.runtime = runtime
         let size = renderer.pixelSize(cols: cols, rows: rows)
         super.init(frame: NSRect(origin: .zero, size: size))
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self
+        ))
     }
 
     /// Detaches the underlying Rust `F9Runtime` pointer before shutdown so AppKit
@@ -1325,7 +1434,7 @@ public final class F9ConsoleView: NSView, NSTextInputClient {
     }
 
     /// Synchronizes bundled theme fonts, `pixel_art_scaling`, and custom PNG/SVG glyph assets from Rust.
-    public func syncThemeAssets() {
+    public func syncThemeAssets(keepingZoom: Bool = false) {
         guard let runtime = runtime else { return }
         let needed = f9_runtime_active_theme_assets_json(runtime, nil, 0)
         guard needed > 0 else { return }
@@ -1334,15 +1443,29 @@ public final class F9ConsoleView: NSView, NSTextInputClient {
             f9_runtime_active_theme_assets_json(runtime, ptr.baseAddress, needed)
         }
         guard written > 0 else { return }
-        renderer.applyThemeAssets(jsonData: Data(buf.prefix(written)))
+        renderer.applyThemeAssets(jsonData: Data(buf.prefix(written)), keepingZoom: keepingZoom)
+        limitWindowSize()
         let dims = renderer.gridDimensions(for: bounds.size)
         f9_runtime_resize(runtime, dims.cols, dims.rows)
         needsDisplay = true
     }
 
+    /// Keeps the window large enough for dialogs. Call it when the window or the font changes.
+    func limitWindowSize() {
+        guard let window = window else { return }
+        var size = renderer.pixelSize(cols: 60, rows: 16)
+        if let screen = window.screen ?? NSScreen.main {
+            let room = window.contentRect(forFrameRect: screen.visibleFrame).size
+            size.width = min(size.width, room.width)
+            size.height = min(size.height, room.height)
+        }
+        window.contentMinSize = size
+    }
+
     /// Live font reload (triggered by `Cmd++` / `Cmd+-` or Settings changes).
     public func reloadFont(name: String, size: CGFloat) {
         renderer.reloadFont(name: name, size: size)
+        limitWindowSize()
         guard let runtime = runtime else { return }
         let dims = renderer.gridDimensions(for: bounds.size)
         f9_runtime_resize(runtime, dims.cols, dims.rows)
@@ -1363,7 +1486,7 @@ public final class F9ConsoleView: NSView, NSTextInputClient {
     public override func draw(_ dirtyRect: NSRect) {
         guard let runtime = runtime, let ctx = NSGraphicsContext.current?.cgContext else { return }
         let view = f9_runtime_grid_view(runtime)
-        renderer.render(grid: view, into: ctx, quickEdit: quickEditSelection)
+        renderer.render(grid: view, into: ctx, quickEdit: quickEditSelection, pointer: pointer)
         onFrameDrawn?(view)
     }
 
@@ -1546,6 +1669,36 @@ public final class F9ConsoleView: NSView, NSTextInputClient {
     public override func mouseDown(with event: NSEvent) {
         let cell = cellPosition(for: event)
         handleLeftMouseDown(col: cell.col, row: cell.row, modifiers: event.modifierFlags, clickCount: event.clickCount)
+    }
+
+    public override func mouseMoved(with event: NSEvent) {
+        movePointer(to: cellPosition(for: event))
+    }
+
+    public override func mouseExited(with event: NSEvent) {
+        movePointer(to: nil)
+    }
+
+    /// Follows the pointer and returns whether that redraws: only on entering, leaving or
+    /// moving along a frame button.
+    @discardableResult
+    func movePointer(to cell: (col: Int, row: Int)?) -> Bool {
+        guard let runtime = runtime else { return false }
+        let cell = f9_runtime_mouse_enabled(runtime) ? cell : nil
+        let view = f9_runtime_grid_view(runtime)
+        let onBead = { (at: (col: Int, row: Int)?) -> Bool in
+            guard let at, let cells = view.cells, at.col < Int(view.cols), at.row < Int(view.rows) else {
+                return false
+            }
+            return cells[at.row * Int(view.cols) + at.col].flags & UInt16(F9_CELL_FLAG_F9_BEAD) != 0
+        }
+        let moved = cell?.col != pointer?.col || cell?.row != pointer?.row
+        let redraws = moved && (onBead(cell) || onBead(pointer))
+        pointer = cell
+        if redraws {
+            needsDisplay = true
+        }
+        return redraws
     }
 
     public override func mouseDragged(with event: NSEvent) {

@@ -540,7 +540,7 @@ impl PanelSession for FindResultsPanelSession {
             Ok(())
         } else {
             Err(PanelError::Unsupported(
-                "open directories directly from Find Results panel",
+                "open folders directly from Find Results panel",
             ))
         }
     }

@@ -223,6 +223,7 @@ final class F9AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.consoleView = view
         let bridge = F9ConfigBridge(runtime: rt, consoleView: view)
         self.configBridge = bridge
+        bridge.followSystemAppearance()
         view.syncThemeAssets()
 
         let win = NSWindow(
@@ -234,6 +235,7 @@ final class F9AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         win.title = "F9"
         win.tabbingMode = .disallowed
         win.contentView = view
+        view.limitWindowSize()
         win.delegate = self
         win.setFrameAutosaveName("F9MainWindow")
 

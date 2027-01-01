@@ -10,13 +10,17 @@ use std::fmt;
 use std::sync::Arc;
 
 use f9_contracts::{
-    CellGrid, HighlightRule, HighlightSlotStyle, HighlightState, HighlightTarget, InfoRow,
-    InfoSection, PanelEntry, RgbColor, cell_flags, highlight_attr, parse_highlight_size,
+    CellGrid, CustomGlyph, HighlightRule, HighlightSlotStyle, HighlightState, HighlightTarget,
+    InfoRow, InfoSection, PanelEntry, RgbColor, cell_flags, count_of, highlight_attr,
+    parse_highlight_size,
 };
 use rayon::prelude::*;
 
-use crate::buffer::{Rect, char_display_width, fill_rect, put_str_clipped, str_display_width};
-use crate::chrome::{ChromePainter, ColorPair, ThemePalette};
+use crate::buffer::{
+    Rect, char_display_width, fill_rect, put_str_clipped, shorten_end, shorten_middle,
+    str_display_width,
+};
+use crate::chrome::{ChromePainter, ColorPair};
 use crate::doc_view::DocumentViewState;
 use crate::processes::{ProcessColumn, process_layout, process_name};
 use crate::widgets::TextInput;
@@ -1226,9 +1230,18 @@ impl FileListState {
         }
     }
 
-    /// The bottom border's text and the column range of its separator; short units save room.
-    fn totals_text(&self, short: bool) -> (String, Option<usize>) {
-        let free = (self.show_free && self.volume_stats.total_bytes > 0)
+    /// The bottom border's text and the column of its separator. Short units save room, and the
+    /// free space is left out where even they do not fit.
+    fn totals_text(&self, room: u16) -> (String, Option<usize>) {
+        [(false, true), (true, true), (true, false)]
+            .into_iter()
+            .map(|(short, free)| self.totals_with(short, free))
+            .find(|(text, _)| str_display_width(text) <= room)
+            .unwrap_or_default()
+    }
+
+    fn totals_with(&self, short: bool, with_free: bool) -> (String, Option<usize>) {
+        let free = (with_free && self.show_free && self.volume_stats.total_bytes > 0)
             .then(|| format_compact_size(self.volume_stats.available_bytes));
         if !self.show_totals {
             return (
@@ -1263,23 +1276,20 @@ impl FileListState {
             .map(|e| e.size)
             .sum();
         format!(
-            "Selected: {} item(s), {} bytes",
-            self.selected.len(),
+            "Selected: {}, {} bytes",
+            count_of(self.selected.len(), "item"),
             format_grouped(bytes)
         )
     }
 
-    fn render_totals(&self, grid: &mut CellGrid, rect: Rect, palette: &ThemePalette) {
+    fn render_totals(&self, grid: &mut CellGrid, rect: Rect, painter: ChromePainter<'_>) {
+        let palette = painter.palette();
         let room = rect.width.saturating_sub(2);
         let (text, separator) = if !self.show_status && !self.selected.is_empty() {
-            (format!(" {} ", self.selection_text()), None)
+            let text = format!(" {} ", self.selection_text());
+            (shorten_end(&text, room), None)
         } else {
-            let full = self.totals_text(false);
-            if str_display_width(&full.0) > room {
-                self.totals_text(true)
-            } else {
-                full
-            }
+            self.totals_text(room)
         };
         if text.is_empty() {
             return;
@@ -1298,16 +1308,18 @@ impl FileListState {
             0,
         );
         if let Some(column) = separator {
-            put_str_clipped(
-                grid,
-                row,
-                start + u16::try_from(column).unwrap_or(0),
-                y,
-                "═══",
-                palette.panel_box.fg,
-                palette.panel_box.bg,
-                0,
-            );
+            let left = start + u16::try_from(column).unwrap_or(0);
+            for x in left..(left + 3).min(row.right()) {
+                painter.put_chrome_glyph(
+                    grid,
+                    x,
+                    y,
+                    CustomGlyph::OuterBottom,
+                    palette.panel_box,
+                    0,
+                    palette.chrome.procedural_box_drawing,
+                );
+            }
         }
     }
 
@@ -1341,8 +1353,7 @@ impl FileListState {
         let titles = u16::from(self.show_column_titles);
         let list_y = hdr_y + titles;
         let list_h = self.list_rows(rect.height);
-        // `panel_divider` draws one row more than it is given.
-        let divider_h = (list_h + titles).saturating_sub(1);
+        let divider_h = list_h + titles;
         let columns = self.name_columns(inner.width);
         let vp = (usize::from(list_h) * usize::from(columns)).max(1);
         if self.cursor < self.scroll_top {
@@ -1392,6 +1403,7 @@ impl FileListState {
             }
             fitting
         };
+        let mut dividers = Vec::new();
         for col in 0..columns {
             let (col_x, cell_w) = name_column_span(inner, columns, col);
             let name_w = if metadata.is_empty() {
@@ -1400,7 +1412,8 @@ impl FileListState {
                 name_width
             };
             if col > 0 {
-                panel_divider(grid, col_x - 1, hdr_y, divider_h, palette);
+                painter.draw_divider(grid, col_x - 1, hdr_y, divider_h, palette.panel_box);
+                dividers.push(col_x - 1);
             }
             if self.show_column_titles {
                 let label = if col == 0 && self.show_sort_mode {
@@ -1422,7 +1435,8 @@ impl FileListState {
 
             let mut field_x = col_x + name_w;
             for &(field, width) in &metadata {
-                panel_divider(grid, field_x, hdr_y, divider_h, palette);
+                painter.draw_divider(grid, field_x, hdr_y, divider_h, palette.panel_box);
+                dividers.push(field_x);
                 if self.show_column_titles {
                     put_str_clipped(
                         grid,
@@ -1474,15 +1488,11 @@ impl FileListState {
                 );
                 let mut field_x = col_x + name_w;
                 for &(field, width) in &metadata {
-                    panel_divider(grid, field_x, y, 0, palette);
+                    painter.draw_divider(grid, field_x, y, 1, palette.panel_box);
                     let measured = self.measured.contains_key(entry.name.as_str());
                     let value = field.value(entry, measured, width);
                     let offset = if field.align_right() {
-                        width.saturating_sub(
-                            u16::try_from(value.len())
-                                .unwrap_or(u16::MAX)
-                                .saturating_add(1),
-                        )
+                        width.saturating_sub(str_display_width(&value).saturating_add(1))
                     } else {
                         1
                     };
@@ -1516,7 +1526,30 @@ impl FileListState {
         if self.show_status {
             self.render_status(grid, rect, painter);
         }
-        self.render_totals(grid, rect, palette);
+        let (end_y, rule, tee) = if self.show_status {
+            (
+                rect.bottom() - 3,
+                CustomGlyph::InnerHoriz,
+                CustomGlyph::InnerTeeBottom,
+            )
+        } else {
+            (
+                rect.bottom() - 1,
+                CustomGlyph::OuterBottom,
+                CustomGlyph::OuterTeeBottom,
+            )
+        };
+        for x in dividers {
+            painter.join_divider(
+                grid,
+                x,
+                rect.y,
+                CustomGlyph::OuterTop,
+                CustomGlyph::OuterTeeTop,
+            );
+            painter.join_divider(grid, x, end_y, rule, tee);
+        }
+        self.render_totals(grid, rect, painter);
     }
 
     /// Draws the quick-search box below the column that holds the cursor and returns its
@@ -1584,13 +1617,15 @@ impl FileListState {
             format!("{}  {}", cur.name, fit_path(&process.path, "", room))
         } else if let Some(cur) = self.focused_entry() {
             let perm = format_mode_rwx(cur.mode);
-            if cur.is_dir && !self.measured.contains_key(cur.name.as_str()) {
-                format!("{}  <DIR>  {perm}", cur.name)
+            let details = if cur.is_dir && !self.measured.contains_key(cur.name.as_str()) {
+                format!("  <DIR>  {perm}")
             } else {
-                format!("{}  {}  {perm}", cur.name, format_grouped(cur.size))
-            }
+                format!("  {}  {perm}", format_grouped(cur.size))
+            };
+            let room = inner.width.saturating_sub(str_display_width(&details) + 2);
+            format!("{}{details}", shorten_middle(&cur.name, room))
         } else {
-            "Empty directory".to_owned()
+            "Empty folder".to_owned()
         };
         put_str_clipped(
             grid,
@@ -1821,6 +1856,7 @@ impl FileListState {
             if node.depth > 0 {
                 line.push_str(if node.is_last { "└─ " } else { "├─ " });
             }
+            let connector_w = str_display_width(&line).min(inner.width.saturating_sub(1));
             line.push_str(&node.name);
             put_str_clipped(
                 grid,
@@ -1832,6 +1868,7 @@ impl FileListState {
                 colors.bg,
                 0,
             );
+            painter.connect_text_lines(grid, Rect::new(inner.x + 1, y, connector_w, 1));
         }
         if self.show_scrollbar && self.tree_rows.len() > usize::from(inner.height) {
             painter.draw_vscrollbar(
@@ -2021,27 +2058,6 @@ pub(crate) fn fit_path(path: &str, home: &str, width: u16) -> String {
     format!("{head}…{}", &tail[start..])
 }
 
-fn panel_divider(grid: &mut CellGrid, x: u16, y: u16, rows: u16, palette: &ThemePalette) {
-    let flags = if palette.chrome.style == f9_contracts::ChromeStyle::F9 {
-        cell_flags::F9_CHROME
-    } else {
-        0
-    };
-    for row in y..=y + rows {
-        grid.set(
-            x,
-            row,
-            f9_contracts::TextCell {
-                codepoint: f9_contracts::CustomGlyph::InnerVert as u32,
-                fg: palette.panel_box.fg,
-                bg: palette.panel_box.bg,
-                flags,
-                grapheme_id: 0,
-            },
-        );
-    }
-}
-
 /// Left edge and width of a name column, without the divider before it.
 fn name_column_span(inner: Rect, columns: u16, column: u16) -> (u16, u16) {
     let column_width = inner.width / columns;
@@ -2131,7 +2147,8 @@ fn draw_highlighted_entry_name(
         return;
     }
     if !hl.matched {
-        let display_name = format_entry_display_name(entry);
+        let room = clip.right().saturating_sub(x + 1);
+        let display_name = format!("{}{}", entry_mark(entry), shorten_middle(&entry.name, room));
         put_str_clipped(
             grid,
             clip,
@@ -2174,18 +2191,15 @@ fn draw_highlighted_entry_name(
         clip,
         cur_x,
         y,
-        &entry.name,
+        &shorten_middle(&entry.name, clip.right().saturating_sub(cur_x)),
         hl.file_colors.fg,
         hl.file_colors.bg,
         hl.file_flags,
     );
 }
 
-fn format_entry_display_name(entry: &PanelEntry) -> String {
-    if entry.name == ".." {
-        return "..".to_owned();
-    }
-    let prefix = if entry.is_symlink {
+const fn entry_mark(entry: &PanelEntry) -> &'static str {
+    if entry.is_symlink {
         "@"
     } else if entry.is_dir {
         "/"
@@ -2193,8 +2207,7 @@ fn format_entry_display_name(entry: &PanelEntry) -> String {
         "*"
     } else {
         " "
-    };
-    format!("{prefix}{}", entry.name)
+    }
 }
 
 fn compare_panel_text(a: &str, b: &str, case_sensitive: bool, numeric: bool) -> std::cmp::Ordering {
@@ -2415,6 +2428,19 @@ pub fn format_column_size(bytes: u64, width: usize) -> String {
     rounded
 }
 
+/// `bytes` with one decimal in the largest unit that keeps a digit before it, as `115.7M`.
+/// Use it where the rows of a column must look alike.
+#[must_use]
+pub fn format_rounded_size(bytes: u64) -> String {
+    const MIB: u64 = 1 << 20;
+    const GIB: u64 = 1 << 30;
+    if bytes >= GIB {
+        format!("{:.1}G", bytes as f64 / GIB as f64)
+    } else {
+        format!("{:.1}M", bytes as f64 / MIB as f64)
+    }
+}
+
 /// The nine permission characters of `mode`, as `rwxr-xr-x`.
 #[must_use]
 pub fn format_mode_rwx(mode: u32) -> String {
@@ -2439,7 +2465,7 @@ mod tests {
     use super::*;
     use crate::buffer::extract_plain_text;
     use crate::chrome::ThemePalette;
-    use f9_contracts::CustomGlyph;
+    use crate::keybar::KeybarLayer;
 
     #[test]
     fn file_list_sort_selection_quick_search_and_panel_modes() {
@@ -2508,7 +2534,7 @@ mod tests {
             ..PanelVolumeStats::default()
         };
         panel.render(&mut grid, rect, &painter, true);
-        assert!(extract_plain_text(&grid, rect).contains("Selected: 1 item(s), 200 bytes"));
+        assert!(extract_plain_text(&grid, rect).contains("Selected: 1 item, 200 bytes"));
         let default_mode = panel.view_mode;
         for (view_mode, show_status, area, frame) in [
             (
@@ -2557,9 +2583,56 @@ mod tests {
                 assert_eq!(cell.bg, palette.dialog_box.bg);
             }
         }
+        let selected = std::mem::take(&mut panel.selected);
+        let (totals, free) = (panel.show_totals, panel.show_free);
+        (panel.show_title_bar, panel.show_totals, panel.show_free) = (false, false, false);
+        for procedural in [true, false] {
+            let mut palette = ThemePalette::nu8_default();
+            palette.chrome.procedural_box_drawing = procedural;
+            let codepoint = |glyph: CustomGlyph| {
+                if procedural || matches!(glyph, CustomGlyph::InnerTeeBottom) {
+                    glyph as u32
+                } else {
+                    CustomGlyph::fallback_char(glyph as u32) as u32
+                }
+            };
+            for (view_mode, show_status, end_y, tee) in [
+                (default_mode, true, 9, CustomGlyph::InnerTeeBottom),
+                (default_mode, false, 11, CustomGlyph::OuterTeeBottom),
+                (PanelViewMode::Brief, true, 9, CustomGlyph::InnerTeeBottom),
+                (PanelViewMode::Brief, false, 11, CustomGlyph::OuterTeeBottom),
+            ] {
+                panel.view_mode = view_mode;
+                panel.show_status = show_status;
+                let mut joined = CellGrid::new(50, 12);
+                let area = Rect::new(0, 0, 50, 12);
+                panel.render(&mut joined, area, &ChromePainter::new(&palette), true);
+                let columns_with = |row: usize, glyph: CustomGlyph| -> Vec<usize> {
+                    (1..49)
+                        .filter(|col| joined.cells()[row * 50 + col].codepoint == codepoint(glyph))
+                        .collect()
+                };
+                let dividers: Vec<usize> = (1..49)
+                    .filter(|col| {
+                        joined.cells()[(end_y - 1) * 50 + col].codepoint
+                            == CustomGlyph::InnerVert as u32
+                    })
+                    .collect();
+                assert!(!dividers.is_empty());
+                assert_eq!(columns_with(0, CustomGlyph::OuterTeeTop), dividers);
+                assert_eq!(columns_with(end_y, tee), dividers);
+            }
+        }
+        panel.selected = selected;
+        (panel.show_title_bar, panel.show_totals, panel.show_free) = (true, totals, free);
         panel.view_mode = default_mode;
         panel.show_status = true;
         assert!(extract_plain_text(&grid, rect).contains(" 250 (2) ═══ 45.9 GiB "));
+        assert!(
+            grid.cells()
+                .iter()
+                .all(|cell| cell.codepoint != u32::from('═'))
+        );
         assert_eq!(format_column_size(4_804, 6), "4,804");
         assert_eq!(format_column_size(10_240, 6), "10,240");
         assert_eq!(format_column_size(12_586_213, 10), "12,586,213");
@@ -2588,6 +2661,12 @@ mod tests {
         ];
         panel.render(&mut grid, rect, &painter, true);
         assert!(extract_plain_text(&grid, rect).contains("└─ F9"));
+        for (col, glyph) in [
+            (5, CustomGlyph::InnerBottomLeft),
+            (6, CustomGlyph::InnerHoriz),
+        ] {
+            assert_eq!(grid.cells()[2 * 50 + col].codepoint, glyph as u32);
+        }
 
         panel.view_mode = PanelViewMode::Info;
         panel.info = vec![f9_contracts::InfoSection {
@@ -2662,6 +2741,22 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(order(&tasks), [900, 80, 7]);
+        tasks.show_free = true;
+        tasks.volume_stats.total_bytes = 1 << 40;
+        tasks.volume_stats.available_bytes = 72_477_573_120;
+        for (room, text) in [
+            (40, " 14,336 (3) ═══ 67.5 GiB "),
+            (24, " 14.0 KiB (3) "),
+            (6, ""),
+        ] {
+            assert_eq!(tasks.totals_text(room).0, text);
+        }
+        let label = |layer, key| {
+            crate::keybar::PanelFunction::process_binding(layer, key).map(|(label, _)| label)
+        };
+        assert_eq!(label(KeybarLayer::Normal, 8), Some("Kill"));
+        assert_eq!(label(KeybarLayer::Normal, 5), None);
+        assert_eq!(label(KeybarLayer::Control, 12), Some("Sort"));
         for (command, expected) in [
             ("panel.sort_pid", [7, 80, 900]),
             ("panel.sort_cpu", [900, 7, 80]),

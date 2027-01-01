@@ -7,7 +7,7 @@ use f9_contracts::{CommandId, InputEvent, KeyCode, Modifiers};
 use f9_mod_doc::{GitGutter, RopeDocument, SparseByteBuffer};
 use f9_tui::{
     Button, Dialog, DialogKind, DialogPayload, DocumentMode, DocumentViewAction, MenuItem,
-    PanelSide, PopupMenu, Rect, TuiShell, WidgetId, WidgetKind,
+    PanelSide, PopupMenu, Rect, TuiShell, WidgetId, WidgetKind, shorten_middle,
 };
 
 use super::backing::{DiskChangeContext, DocumentBacking, SaveAsContext, SourceUpload};
@@ -508,22 +508,22 @@ impl Documents {
 
     fn confirm_editor_overwrite(&mut self, cx: &mut Context, target: PathBuf, close: bool) {
         let mut dialog =
-            Dialog::new("Replace Existing File", 64, 8).with_kind(DialogKind::ReplaceExistingFile);
+            Dialog::new("Replace Existing File", 64, 0).with_kind(DialogKind::ReplaceExistingFile);
         let name = target.file_name().unwrap_or_default().to_string_lossy();
         dialog.add_widget(
             WidgetId("prompt"),
-            Rect::new(1, 1, 60, 1),
-            WidgetKind::Label(format!("Replace {name}?")),
+            Rect::new(2, 1, 58, 1),
+            WidgetKind::Label(format!("Replace {}?", shorten_middle(&name, 49))),
         );
-        dialog.add_widget(
-            WidgetId("cancel"),
-            Rect::new(14, 4, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button().default_button()),
-        );
-        dialog.add_widget(
-            WidgetId("replace"),
-            Rect::new(34, 4, 14, 1),
-            WidgetKind::Button(Button::new("&Replace")),
+        dialog.add_button_row(
+            1,
+            vec![
+                (
+                    WidgetId("cancel"),
+                    Button::new("Cancel").cancel_button().default_button(),
+                ),
+                (WidgetId("replace"), Button::new("&Replace")),
+            ],
         );
         let context = SaveAsContext {
             close,
@@ -633,7 +633,7 @@ impl Documents {
 
     pub(super) fn confirm_disk_change(&mut self, cx: &mut Context, context: DiskChangeContext) {
         let mut dialog =
-            Dialog::new("File Changed on Disk", 64, 8).with_kind(DialogKind::FileChangedOnDisk);
+            Dialog::new("File Changed on Disk", 64, 0).with_kind(DialogKind::FileChangedOnDisk);
         let prompt = match context {
             DiskChangeContext::Editor { .. } => {
                 "Another program changed the file since it was opened."
@@ -644,23 +644,19 @@ impl Documents {
         };
         dialog.add_widget(
             WidgetId("prompt"),
-            Rect::new(1, 1, 60, 1),
+            Rect::new(2, 1, 58, 1),
             WidgetKind::Label(prompt.into()),
         );
-        dialog.add_widget(
-            WidgetId("cancel"),
-            Rect::new(41, 4, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button().default_button()),
-        );
-        dialog.add_widget(
-            WidgetId("overwrite"),
-            Rect::new(6, 4, 15, 1),
-            WidgetKind::Button(Button::new("&Overwrite")),
-        );
-        dialog.add_widget(
-            WidgetId("reload"),
-            Rect::new(25, 4, 12, 1),
-            WidgetKind::Button(Button::new("&Reload")),
+        dialog.add_button_row(
+            1,
+            vec![
+                (WidgetId("overwrite"), Button::new("&Overwrite")),
+                (WidgetId("reload"), Button::new("&Reload")),
+                (
+                    WidgetId("cancel"),
+                    Button::new("Cancel").cancel_button().default_button(),
+                ),
+            ],
         );
         cx.shell
             .dialogs_mut()
@@ -780,26 +776,19 @@ impl Documents {
         } else {
             DialogKind::UnsavedEditorChanges
         };
-        let mut dialog = Dialog::new(title, 64, 8).with_kind(kind);
+        let mut dialog = Dialog::new(title, 64, 0).with_kind(kind);
         dialog.add_widget(
             WidgetId("prompt"),
-            Rect::new(1, 1, 60, 1),
+            Rect::new(2, 1, 58, 1),
             WidgetKind::Label("Save changes before leaving the editor?".into()),
         );
-        dialog.add_widget(
-            WidgetId("save"),
-            Rect::new(8, 4, 12, 1),
-            WidgetKind::Button(Button::new("&Save").default_button()),
-        );
-        dialog.add_widget(
-            WidgetId("discard"),
-            Rect::new(23, 4, 14, 1),
-            WidgetKind::Button(Button::new("&Discard")),
-        );
-        dialog.add_widget(
-            WidgetId("cancel"),
-            Rect::new(42, 4, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dialog.add_button_row(
+            1,
+            vec![
+                (WidgetId("save"), Button::new("&Save").default_button()),
+                (WidgetId("discard"), Button::new("&Discard")),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         cx.shell.dialogs_mut().push(dialog);
     }

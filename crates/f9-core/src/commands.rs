@@ -103,7 +103,7 @@ const BUILTIN_COMMANDS: &[CommandDescriptor] = &[
     },
     CommandDescriptor {
         id: CMD_MKDIR,
-        title: "Create Directory",
+        title: "Make Folder",
         category: "Files",
         shortcut: Some("F7"),
         scope: CommandScope::Panels,

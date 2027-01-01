@@ -4,14 +4,14 @@ use f9_contracts::{CellGrid, CommandDescriptor, CommandId, InputEvent, KeyCode, 
 
 use crate::buffer::{Rect, fill_rect, put_str_clipped};
 use crate::chrome::ChromePainter;
+use crate::dialog::CLOSE_LABEL;
 use crate::navigation::ListNavigation;
 use crate::widgets::TextInput;
 
 const MAX_WIDTH: u16 = 82;
 const MAX_HEIGHT: u16 = 26;
 const FILTER_LABEL: &str = " Filter: ";
-const FILTER_HINT: &str = "Type to filter commands or hotkeys...";
-const CLOSE_LABEL: &str = "  Close  ";
+const FILTER_HINT: &str = "Type to filter commands or hotkeys…";
 
 /// Outcome returned when [`CommandPalette`] processes an input event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,8 @@ pub struct CommandPalette {
     filtered_indices: Vec<usize>,
     pub selected: usize,
     pub scroll_top: usize,
+    /// Where the last render put the Close button.
+    close_drawn: Option<Rect>,
 }
 
 impl Default for CommandPalette {
@@ -51,6 +53,7 @@ impl CommandPalette {
             filtered_indices: Vec::new(),
             selected: 0,
             scroll_top: 0,
+            close_drawn: None,
         };
         palette.refilter();
         palette
@@ -113,8 +116,8 @@ impl CommandPalette {
                 button: MouseButton::Left,
                 ..
             } => {
-                let close = Self::close_rect(frame);
-                if !frame.contains(col, row) || close.contains(col, row) {
+                let close = self.close_drawn.is_some_and(|rect| rect.contains(col, row));
+                if close || !frame.contains(col, row) {
                     self.open = false;
                     return PaletteOutcome::Closed;
                 }
@@ -210,16 +213,6 @@ impl CommandPalette {
             frame.y + 1,
             frame.width.saturating_sub(2),
             frame.height.saturating_sub(4),
-        )
-    }
-
-    fn close_rect(frame: Rect) -> Rect {
-        let width = u16::try_from(CLOSE_LABEL.len()).unwrap_or(0);
-        Rect::new(
-            frame.right().saturating_sub(width + 2),
-            frame.bottom().saturating_sub(1),
-            width,
-            1,
         )
     }
 
@@ -319,17 +312,10 @@ impl CommandPalette {
                 0,
             );
         }
-        let close = Self::close_rect(frame);
-        put_str_clipped(
-            grid,
-            close,
-            close.x,
-            close.y,
-            CLOSE_LABEL,
-            palette.menu_text_selected.fg,
-            palette.menu_text_selected.bg,
-            0,
-        );
+        self.close_drawn = painter
+            .draw_frame_buttons(grid, frame, &[CLOSE_LABEL], palette.menu_box, true)
+            .first()
+            .copied();
         cursor
     }
 

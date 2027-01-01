@@ -119,26 +119,23 @@ impl Documents {
 
     fn confirm_save_encoding(&mut self, cx: &mut Context, encoding: TextEncoding) {
         let mut dialog =
-            Dialog::new("Unsaved Changes", 64, 8).with_kind(DialogKind::ConfirmSaveEncoding);
+            Dialog::new("Unsaved Changes", 64, 0).with_kind(DialogKind::ConfirmSaveEncoding);
         dialog.add_widget(
             WidgetId("prompt"),
-            Rect::new(1, 1, 60, 1),
+            Rect::new(2, 1, 58, 1),
             WidgetKind::Label(format!("Save this text as {}?", encoding.label())),
         );
         dialog.add_widget(
             WidgetId("note"),
-            Rect::new(1, 2, 60, 1),
+            Rect::new(2, 2, 58, 1),
             WidgetKind::Label("The text stays as it is; the file is not read again.".to_owned()),
         );
-        dialog.add_widget(
-            WidgetId("ok"),
-            Rect::new(14, 4, 12, 1),
-            WidgetKind::Button(Button::new("&Change").default_button()),
-        );
-        dialog.add_widget(
-            WidgetId("cancel"),
-            Rect::new(34, 4, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dialog.add_button_row(
+            2,
+            vec![
+                (WidgetId("ok"), Button::new("&Change").default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         cx.shell
             .dialogs_mut()

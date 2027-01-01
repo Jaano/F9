@@ -9,7 +9,7 @@
 use f9_app::F9Runtime;
 use f9_contracts::{
     AppSettings, AssociationsFile, ChromeStyle, GlyphMode, ModuleClass, ModuleDescriptor,
-    SitesFile, ThemeSpec, UserMenuFile,
+    SitesFile, ThemeSlot, ThemeSpec, UserMenuFile,
 };
 use serde::{Deserialize, Serialize};
 
@@ -89,6 +89,26 @@ pub struct ThemeAssetsDto {
     pub glyphs: Vec<ThemeGlyphAssetDto>,
 }
 
+/// A theme loaded for editing; `source_name` is the preset it started from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThemeDraftDto {
+    pub theme: ThemeSpec,
+    pub source_name: String,
+}
+
+#[must_use]
+pub fn load_theme(rt: &F9Runtime, slot: ThemeSlot, name: &str) -> Option<ThemeDraftDto> {
+    rt.load_theme(slot, name).map(|theme| ThemeDraftDto {
+        theme: theme.spec,
+        source_name: theme.source_name,
+    })
+}
+
+/// The slot of an `F9_THEME_SLOT_*` value.
+pub(crate) fn theme_slot(code: u32) -> Option<ThemeSlot> {
+    ThemeSlot::ALL.get(usize::try_from(code).ok()?).copied()
+}
+
 /// Complete typed configuration snapshot passed to `SwiftUI` Config UI windows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfigSnapshotDto {
@@ -99,6 +119,7 @@ pub struct ConfigSnapshotDto {
     pub themes: Vec<ThemeSummaryDto>,
     pub active_theme: ThemeSpec,
     pub theme_source: String,
+    pub theme_slot: ThemeSlot,
     pub about: AboutInfoDto,
 }
 
@@ -119,7 +140,9 @@ pub fn config_snapshot(rt: &F9Runtime, include_catalog: bool) -> ConfigSnapshotD
         Vec::new()
     };
     let mut settings = rt.settings().clone();
-    settings.active_theme = None;
+    for slot in ThemeSlot::ALL {
+        *settings.theme_snapshot_mut(slot) = None;
+    }
     ConfigSnapshotDto {
         settings,
         sites: rt.sites().clone(),
@@ -127,6 +150,7 @@ pub fn config_snapshot(rt: &F9Runtime, include_catalog: bool) -> ConfigSnapshotD
         user_menu: rt.user_menu().clone(),
         active_theme: rt.displayed_theme().spec.clone(),
         theme_source: rt.displayed_theme().source_name.clone(),
+        theme_slot: rt.theme_slot(),
         about: about_info_with_theme_count(rt, themes.len()),
         themes,
     }

@@ -287,10 +287,10 @@ impl Terminal {
             .take(56)
             .collect();
         let mut dialog =
-            Dialog::new("Terminal Clipboard", 68, 9).with_kind(DialogKind::TerminalClipboard);
+            Dialog::new("Terminal Clipboard", 68, 0).with_kind(DialogKind::TerminalClipboard);
         dialog.add_widget(
             WidgetId("prompt"),
-            Rect::new(1, 1, 64, 1),
+            Rect::new(2, 1, 62, 1),
             WidgetKind::Label(format!(
                 "A program in the terminal wants to copy {} characters:",
                 text.chars().count()
@@ -298,23 +298,22 @@ impl Terminal {
         );
         dialog.add_widget(
             WidgetId("preview"),
-            Rect::new(1, 2, 64, 1),
+            Rect::new(2, 2, 62, 1),
             WidgetKind::Label(preview),
         );
-        dialog.add_widget(
-            WidgetId("once"),
-            Rect::new(2, 5, 16, 1),
-            WidgetKind::Button(Button::new("&Allow once").default_button()),
-        );
-        dialog.add_widget(
-            WidgetId("command"),
-            Rect::new(20, 5, 30, 1),
-            WidgetKind::Button(Button::new("Allow until &command ends")),
-        );
-        dialog.add_widget(
-            WidgetId("block"),
-            Rect::new(52, 5, 12, 1),
-            WidgetKind::Button(Button::new("&Block").cancel_button()),
+        dialog.add_button_row(
+            2,
+            vec![
+                (
+                    WidgetId("once"),
+                    Button::new("&Allow once").default_button(),
+                ),
+                (
+                    WidgetId("command"),
+                    Button::new("Allow until &command ends"),
+                ),
+                (WidgetId("block"), Button::new("&Block").cancel_button()),
+            ],
         );
         gate.prompting = Some(text);
         cx.shell.dialogs_mut().push(dialog);

@@ -32,7 +32,8 @@ pub mod widgets;
 pub use attributes::{AttributesForm, FILE_FLAGS, MODE_BITS, attributes_dialog, file_flags_dialog};
 pub use buffer::{
     DoubleBuffer, Rect, ScreenSelection, char_display_width, extract_plain_text,
-    extract_selection_text, fill_rect, put_str_clipped, str_display_width,
+    extract_selection_text, fill_rect, put_str_clipped, shorten_end, shorten_middle,
+    str_display_width,
 };
 pub use chrome::{
     ButtonVisualState, CheckState, ChromePainter, ColorPair, ThemePalette, draw_hotkey_text,

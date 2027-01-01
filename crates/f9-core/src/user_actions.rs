@@ -217,7 +217,7 @@ pub fn default_user_menu() -> UserMenuFile {
                 children: Vec::new(),
             },
             UserMenuItem {
-                label: "Open With...".to_owned(),
+                label: "Open With…".to_owned(),
                 hotkey: Some('o'),
                 command: None,
                 f9_command: Some("panel.open_with".to_owned()),

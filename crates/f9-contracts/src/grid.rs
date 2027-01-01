@@ -66,6 +66,12 @@ pub mod cell_flags {
     pub const INPUT_CURSOR: u16 = 1 << 11;
     /// Set with [`INPUT_CURSOR`] when the caret is a block; the cell's colors are already swapped.
     pub const INPUT_CURSOR_BLOCK: u16 = 1 << 12;
+    /// A key drawn as a keycap on a button: solid where its background differs from the
+    /// button's, otherwise outlined. The run includes a blank cell at each end.
+    pub const KEYCAP: u16 = 1 << 13;
+    /// A button that the frame line opens around. The first cell's foreground is the outline
+    /// color, the second cell's the outline color under the pointer.
+    pub const F9_BEAD: u16 = 1 << 14;
 }
 
 /// One styled character of a shell prompt; `None` colors mean the shell's default colors,
@@ -148,6 +154,10 @@ pub enum CustomGlyph {
     ButtonShadowRight = 0xE04A,
     ButtonShadowBottom = 0xE04B,
     ButtonShadowCorner = 0xE04C,
+    /// `OuterBottom` under a button's shadow.
+    OuterBottomShadow = 0xE04D,
+    /// `OuterBottom` under the end of a button's shadow.
+    OuterBottomShadowCorner = 0xE04E,
 }
 
 pub const CUSTOM_GLYPH_BASE: u32 = 0xE000;
@@ -165,7 +175,7 @@ impl CustomGlyph {
             0xE001 => '╗',
             0xE002 => '╚',
             0xE003 => '╝',
-            0xE004 | 0xE005 => '═',
+            0xE004 | 0xE005 | 0xE04D | 0xE04E => '═',
             0xE006 | 0xE007 => '║',
             0xE009 => '╟',
             0xE00A => '╢',
@@ -245,8 +255,21 @@ impl CellGrid {
             return;
         }
         let idx = usize::from(row) * usize::from(self.cols) + usize::from(col);
-        if self.cells[idx] != cell {
+        let old = self.cells[idx];
+        if old != cell {
             self.cells[idx] = cell;
+            // A wide character that loses one of its halves is erased.
+            let continues = |cell: TextCell| cell.flags & cell_flags::WIDE_CONTINUATION != 0;
+            if continues(old) {
+                if !continues(cell) && col > 0 {
+                    self.cells[idx - 1].codepoint = ' ' as u32;
+                    self.cells[idx - 1].grapheme_id = 0;
+                }
+            } else if (old.codepoint, old.grapheme_id) != (cell.codepoint, cell.grapheme_id)
+                && col + 1 < self.cols
+            {
+                self.cells[idx + 1].flags &= !cell_flags::WIDE_CONTINUATION;
+            }
             let word = usize::from(row) / 64;
             let bit = usize::from(row) % 64;
             self.dirty_rows[word] |= 1_u64 << bit;

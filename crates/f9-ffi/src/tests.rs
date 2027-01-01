@@ -116,6 +116,11 @@ fn config_windows_read_and_write_typed_documents() {
     let json = serde_json::to_string(&snap).expect("serialize snapshot");
     let read: ConfigSnapshotDto = serde_json::from_str(&json).expect("deserialize snapshot");
     assert_eq!(read.active_theme.manifest.name, "F9 Classic");
+    assert_eq!(read.theme_slot, f9_contracts::ThemeSlot::Always);
+    assert_eq!(config_bridge::theme_slot(3), None);
+    let dark = config_bridge::theme_slot(2).expect("dark slot");
+    let draft = config_bridge::load_theme(&rt, dark, "F9 Gold").expect("load theme");
+    assert_eq!(draft.source_name, "F9 Gold");
     assert!(config_bridge::config_snapshot(&rt, false).themes.is_empty());
     assert!(!config_bridge::theme_assets(&rt).theme_name.is_empty());
 

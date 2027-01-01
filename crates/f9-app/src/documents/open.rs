@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -252,16 +252,7 @@ impl Documents {
         let Ok(engine) = DiffEngine::open_files(left_path, right_path) else {
             return false;
         };
-        let left_title = left_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("Left")
-            .to_owned();
-        let right_title = right_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("Right")
-            .to_owned();
+        let (left_title, right_title) = distinct_titles(left_path, right_path);
         let mut state = build_diff_view_state(&engine, left_title, right_title);
         state.show_title_bar = cx.shell.show_title_bar();
         state.show_key_bar = cx.shell.show_key_bar();
@@ -1195,6 +1186,24 @@ impl Documents {
             self.editor_save_as(cx, &path.to_string_lossy(), true, *close, defaults);
         }
     }
+}
+
+/// The file names, with as many parent folders as it takes to tell the two apart.
+fn distinct_titles(left: &Path, right: &Path) -> (String, String) {
+    let title = |path: &Path, depth: usize| {
+        let parts: Vec<_> = path.iter().collect();
+        let from = parts.len().saturating_sub(depth);
+        parts[from..]
+            .iter()
+            .collect::<PathBuf>()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let deepest = left.iter().count().max(right.iter().count());
+    (1..=deepest)
+        .map(|depth| (title(left, depth), title(right, depth)))
+        .find(|(left, right)| left != right)
+        .unwrap_or_else(|| (title(left, 1), title(right, 1)))
 }
 
 fn build_diff_view_state(

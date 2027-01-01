@@ -378,7 +378,7 @@ impl F9Runtime {
         }
         if let Some(diff) = self.cx.shell.diff() {
             screens.push((
-                format!("4. Diff: {} <-> {}", diff.left_title, diff.right_title),
+                format!("4. Diff: {} ↔ {}", diff.left_title, diff.right_title),
                 ScreenChoice::Diff,
             ));
         }

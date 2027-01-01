@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::panels::{FolderLocation, LocationContext, PanelSlot};
-use f9_contracts::{KeyCode, Modifiers, MouseButton};
+use f9_contracts::{KeyCode, Modifiers, MouseButton, RgbColor};
 use f9_core::LocationItem;
 use f9_mod_doc::RopeDocument;
 use f9_mod_openwith::OpenWithProvider;
@@ -330,6 +330,12 @@ fn outside_changes_and_quitting_never_lose_edits() {
     let (old, new) = (base.join("old.txt"), locked.join("new.txt"));
     fs::write(&old, "a\nb\n").unwrap();
     fs::write(&new, "a\nc\n").unwrap();
+    let twin = locked.join("old.txt");
+    fs::write(&twin, "a\nd\n").unwrap();
+    assert!(rt.open_diff(&old, &twin));
+    let diff = rt.cx.shell.diff().unwrap();
+    assert_eq!(diff.right_title, "locked/old.txt");
+    assert!(diff.left_title.ends_with("/old.txt"));
     assert!(rt.open_diff(&old, &new));
     rt.handle_diff_action(DiffViewAction::MergeLeftToRight(0));
     assert!(rt.cx.shell.diff().unwrap().right_modified);
@@ -572,7 +578,8 @@ fn editor_shortcuts_keep_selection_caret_and_document_in_sync() {
     key(&mut rt, KeyCode::Enter, none);
     assert_eq!(fs::read_to_string(&path).unwrap(), text(&rt));
 
-    let saved = output.join("renamed.txt");
+    let saved_name = format!("{}renamed.txt", "long ".repeat(12));
+    let saved = output.join(&saved_name);
     fs::write(&saved, "existing").expect("create overwrite fixture");
     key(&mut rt, KeyCode::Function(2), shift);
     assert!(rt.quick_edit_copy(row).contains("Save As"));
@@ -580,7 +587,8 @@ fn editor_shortcuts_keep_selection_caret_and_document_in_sync() {
     assert!(rt.paste_text(saved.to_str().unwrap()));
     key(&mut rt, KeyCode::Enter, none);
     assert_eq!(fs::read_to_string(&saved).unwrap(), "existing");
-    assert!(rt.quick_edit_copy(row).contains("Replace Existing File"));
+    let shown = rt.quick_edit_copy(row);
+    assert!(shown.contains("Replace Existing File") && shown.contains("renamed.txt?"));
     key(&mut rt, KeyCode::Tab, none);
     key(&mut rt, KeyCode::Enter, none);
     assert_eq!(fs::read_to_string(&saved).unwrap(), text(&rt));
@@ -606,7 +614,7 @@ fn editor_shortcuts_keep_selection_caret_and_document_in_sync() {
             .focused_entry()
             .unwrap()
             .name,
-        "renamed.txt"
+        saved_name
     );
 
     assert!(rt.open_pipe_document("Untitled", "buffer", DocumentMode::Editor));
@@ -878,6 +886,58 @@ fn runtime_wires_all_modules_themes_and_quick_edit() {
     }));
     let bar = rt.quick_edit_copy(Rect::new(0, 0, 60, 1));
     assert!(bar.contains("Left") && bar.contains("Files"));
+
+    let themes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let light = |color: RgbColor| color.contrast(RgbColor::rgb(0, 0, 0));
+    let mut dark = 0;
+    for (manifest, path) in f9_core::ThemeLoader::new(vec![themes])
+        .list_themes_with_paths()
+        .expect("bundled themes")
+    {
+        let spec = f9_core::ThemeLoader::load_theme_file(&path).expect("theme loads");
+        let palette = f9_tui::ThemePalette::from_theme(&spec);
+        if spec.manifest.chrome.style == f9_contracts::ChromeStyle::F9 {
+            for p in [&palette.for_warning(), &palette] {
+                for hotkey in [
+                    p.menu_highlight,
+                    p.menu_highlight_selected,
+                    p.hmenu_highlight,
+                    p.hmenu_highlight_selected,
+                    p.dialog_text_highlight,
+                    p.dialog_button_highlight,
+                    p.dialog_button_highlight_selected,
+                    p.dialog_default_button_highlight,
+                    p.dialog_default_button_highlight_selected,
+                ] {
+                    let ratio = hotkey.fg.contrast(hotkey.bg);
+                    assert!(ratio >= 4.5, "{}: {hotkey:?}", manifest.name);
+                }
+            }
+        }
+        for p in [palette.for_warning(), palette] {
+            let (list, focused, row) = (
+                p.dialog_list,
+                p.dialog_list_selected,
+                p.dialog_list_unfocused,
+            );
+            if list.fg.contrast(list.bg) < 4.5 {
+                continue;
+            }
+            let name = &manifest.name;
+            assert!(row.fg.contrast(row.bg) >= 4.5, "{name}: {row:?}");
+            assert!(row != focused && row.bg != list.bg, "{name}: {row:?}");
+            if light(list.bg) < light(list.fg) {
+                dark += 1;
+                assert!(light(row.bg) > light(list.bg), "{name}: {row:?}");
+                assert!(row.bg.contrast(list.bg) < 2.5, "{name}: {row:?}");
+                assert!(
+                    light(focused.bg) <= light(list.bg) || light(row.bg) < light(focused.bg) * 1.02,
+                    "{name}: {row:?}"
+                );
+            }
+        }
+    }
+    assert!(dark > 0);
 }
 
 #[test]
@@ -1018,6 +1078,15 @@ fn end_to_end_dual_panel_local_file_operations_flow() {
         },
     });
     rt.handle_input(&InputEvent::Text("item_00{c}.txt".to_owned()));
+    let cols = usize::from(rt.grid().cols());
+    let cells = rt.grid().cells();
+    let glyph_at = |index: usize| cells[index].codepoint;
+    let cross = (0..cells.len())
+        .find(|&index| glyph_at(index) == f9_contracts::CustomGlyph::InnerCross as u32)
+        .expect("the preview heading crosses the column divider");
+    for index in [cross - cols, cross + cols] {
+        assert_eq!(glyph_at(index), f9_contracts::CustomGlyph::InnerVert as u32);
+    }
     rt.handle_input(&InputEvent::Key {
         code: KeyCode::Enter,
         modifiers: Modifiers::NONE,
@@ -1631,7 +1700,7 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
     assert_eq!(history.first().map(String::as_str), Some(typed));
     assert!(!history.iter().any(|command| command.contains("9977")));
     assert!(
-        keybar(&rt).contains("View") && keybar(&rt).contains("Screen"),
+        keybar(&rt).contains("View") && keybar(&rt).contains("Scrn"),
         "{}",
         keybar(&rt)
     );
@@ -1656,7 +1725,7 @@ fn shell_and_panels_follow_each_other_and_background_commands_notify() {
     rt.run_shell_command_in_terminal("sleep 0.5");
     rt.cx.shell.set_always_show_menu_bar(true);
     pump(&mut rt, &|rt| {
-        rt.cx.shell.terminal_view().program_running && !keybar(rt).contains("Screen")
+        rt.cx.shell.terminal_view().program_running && !keybar(rt).contains("Scrn")
     });
     assert_eq!(rt.cx.shell.terminal_view().grid.rows(), 30);
     assert!(
@@ -2176,6 +2245,34 @@ fn end_to_end_terminal_cmdline_usermenu_and_openwith() {
         fs::canonicalize(rt.active_dir_path()).unwrap(),
         fs::canonicalize(&right_dir).unwrap()
     );
+    key(&mut rt, KeyCode::Function(12), option);
+    key(&mut rt, KeyCode::Enter, ctrl);
+    let copied = rt.cx.shell.command_line().input.clone();
+    assert!(copied.contains("right"), "{copied}");
+    rt.cx.shell.command_line_mut().set_input("panel draft");
+    key(&mut rt, KeyCode::Function(12), option);
+    let grid = rt.cx.shell.front_grid();
+    let cols = usize::from(grid.cols());
+    let label: Vec<u32> = "Copy".chars().map(u32::from).collect();
+    let at = grid
+        .cells()
+        .windows(label.len())
+        .position(|cells| {
+            cells
+                .iter()
+                .map(|cell| cell.codepoint)
+                .eq(label.iter().copied())
+        })
+        .expect("the Copy button is drawn");
+    rt.handle_input(&InputEvent::MouseDown {
+        col: u16::try_from(at % cols).unwrap(),
+        row: u16::try_from(at / cols).unwrap(),
+        button: MouseButton::Left,
+        modifiers: none,
+    });
+    assert!(!rt.cx.shell.dialogs().is_open());
+    assert_eq!(rt.cx.shell.command_line().input, copied);
+    rt.cx.shell.command_line_mut().set_input("panel draft");
 
     assert!(rt.open_pipe_document("Parked editor", "draft", DocumentMode::Editor));
     rt.handle_input(&InputEvent::Text("unsaved ".into()));
@@ -2563,7 +2660,7 @@ fn end_to_end_archives_netfs_cross_module_and_task_manager() {
 }
 
 #[test]
-fn applies_a_preset_then_restores_the_embedded_user_custom_without_a_catalog() {
+fn applied_themes_survive_a_reload_and_follow_the_macos_appearance() {
     let profile = std::env::temp_dir().join(format!("f9-theme-snapshot-{}", std::process::id()));
     fs::create_dir_all(&profile).expect("create profile");
     let mut rt = F9Runtime::with_config_store(
@@ -2574,8 +2671,10 @@ fn applies_a_preset_then_restores_the_embedded_user_custom_without_a_catalog() {
         profile.clone(),
         ConfigStore::from_root(profile.clone()),
     );
-    let gold = rt.load_theme_dto("F9 Gold").expect("load preset");
-    rt.preview_theme_spec(gold.clone());
+    let always = ThemeSlot::Always;
+    let gold = rt.load_theme(always, "F9 Gold").expect("load preset").spec;
+    assert!(!rt.set_dark_appearance(true));
+    rt.preview_theme_spec(always, gold.clone());
     let mut settings = rt.cx.settings.clone();
     "F9 Gold".clone_into(&mut settings.interface.theme);
     rt.commit_settings(settings).expect("apply preset");
@@ -2589,9 +2688,9 @@ fn applies_a_preset_then_restores_the_embedded_user_custom_without_a_catalog() {
         .unwrap();
     assert_eq!(snapshot.appearance, gold);
 
-    let mut edited = gold;
+    let mut edited = gold.clone();
     edited.manifest.font.size = Some(19);
-    rt.preview_theme_spec(edited);
+    rt.preview_theme_spec(always, edited);
     assert_eq!(
         rt.cx.config_store.load_settings().unwrap().interface.theme,
         "F9 Gold"
@@ -2610,8 +2709,40 @@ fn applies_a_preset_then_restores_the_embedded_user_custom_without_a_catalog() {
     assert_eq!(snapshot.appearance.manifest.font.size, Some(19));
     assert!(!profile.join("themes/User Custom.toml").exists());
 
+    let mut light = rt.load_theme(ThemeSlot::Light, "NU8").expect("NU8").spec;
+    light.manifest.font.size = Some(21);
+    rt.preview_theme_spec(ThemeSlot::Light, light);
+    let nu8 = rt.load_theme(ThemeSlot::Dark, "NU8").expect("NU8").spec;
+    rt.preview_theme_spec(ThemeSlot::Dark, nu8);
+    let mut settings = rt.cx.settings.clone();
+    settings.interface.theme_follows_system = true;
+    "NU8".clone_into(&mut settings.interface.light_theme);
+    rt.commit_settings(settings).expect("follow macOS");
+    assert_eq!(rt.theme_slot(), ThemeSlot::Dark);
+    assert_eq!(rt.displayed_theme().spec, gold);
+
+    rt.preview_theme_spec(ThemeSlot::Dark, snapshot.appearance.clone());
+    assert!(rt.set_dark_appearance(false));
+    assert_eq!(rt.displayed_theme().spec, snapshot.appearance);
+    rt.revert_theme_preview();
+    assert_eq!(rt.console_font().1, Some(21));
+
     rt.extra_theme_roots.clear();
     rt.set_config_root(profile.clone());
+    let edited_light = rt.displayed_theme().clone();
+    assert_eq!(edited_light.source_name, "NU8");
+    assert_eq!(edited_light.spec.manifest.name, USER_CUSTOM_THEME_NAME);
+    assert!(rt.set_dark_appearance(true));
+    assert_eq!(rt.displayed_theme().spec, gold);
+    let mut settings = rt.cx.settings.clone();
+    settings.panels.show_hidden = false;
+    rt.commit_settings(settings).expect("commit in dark mode");
+    assert!(rt.set_dark_appearance(false));
+    assert_eq!(rt.displayed_theme().spec, edited_light.spec);
+
+    let mut settings = rt.cx.settings.clone();
+    settings.interface.theme_follows_system = false;
+    rt.commit_settings(settings).expect("stop following macOS");
     assert_eq!(rt.settings().interface.theme, USER_CUSTOM_THEME_NAME);
     assert_eq!(rt.displayed_theme().spec, snapshot.appearance);
     assert_eq!(rt.console_font().1, Some(19));
@@ -2649,6 +2780,13 @@ fn end_to_end_config_round_trip_and_live_theme_preview_revert() {
     assert_eq!(rt.module_count(), 7);
     let active = rt.displayed_theme().spec.clone();
     assert_eq!(active.manifest.name, "F9 Classic");
+    let without_files = crate::theme::RuntimeTheme::from_settings(
+        &AppSettings::default(),
+        ThemeSlot::Always,
+        &f9_core::ThemeLoader::new(Vec::new()),
+        &cfg_root,
+    );
+    assert_eq!(without_files.spec, active);
     assert!(rt.settings().interface.blink_input_cursor);
 
     // 2. Live theme preview changes panel background RGB immediately, and Cancel reverts cleanly
@@ -2661,7 +2799,7 @@ fn end_to_end_config_round_trip_and_live_theme_preview_revert() {
             bg: "#112233".to_owned(),
         },
     );
-    rt.preview_theme_spec(preview_spec.clone());
+    rt.preview_theme_spec(ThemeSlot::Always, preview_spec.clone());
     let preview_bg = rt.cx.shell.front_grid().cells()[0].bg;
     assert_eq!(preview_bg, f9_contracts::RgbColor::rgb(0x11, 0x22, 0x33));
     assert_ne!(preview_bg, orig_bg);
@@ -2672,7 +2810,7 @@ fn end_to_end_config_round_trip_and_live_theme_preview_revert() {
 
     "My Custom Theme".clone_into(&mut preview_spec.manifest.name);
     let saved_file = rt
-        .save_user_theme_spec(&preview_spec, Some("F9 Classic"))
+        .save_user_theme_spec(ThemeSlot::Always, &preview_spec, Some("F9 Classic"))
         .expect("save user theme");
     assert!(saved_file.is_file());
     assert_eq!(
@@ -2686,6 +2824,7 @@ fn end_to_end_config_round_trip_and_live_theme_preview_revert() {
 
     // 4. Commit Settings, Sites (Keychain ref only), Associations, and UserMenu through ConfigStore
     let mut new_settings = rt.cx.settings.clone();
+    "My Custom Theme".clone_into(&mut new_settings.interface.theme);
     new_settings.editor.tab_size = 2;
     new_settings.terminal.scrollback_lines = 25_000;
     new_settings.panels.show_hidden = false;
@@ -2925,7 +3064,7 @@ fn global_window_shortcuts_panel_layout_and_chrome_toggles() {
     for label in ["Left", "Name", "Size", "Owner", "Sort"] {
         assert!(row.contains(label), "{label} missing from {row:?}");
     }
-    assert!(!row.contains("Palette"));
+    assert!(!row.contains("Cmds"));
     let press = InputEvent::MouseDown {
         col: 42,
         row: 29,
@@ -2955,14 +3094,14 @@ fn global_window_shortcuts_panel_layout_and_chrome_toggles() {
     );
     rt.handle_input(&InputEvent::ModifiersChanged(ctrl_shift));
     let row = rt.quick_edit_copy(keybar);
-    assert!(row.contains("Raw Vi") && !row.contains("Sort"));
+    assert!(row.contains("RawV") && !row.contains("Sort"));
     rt.handle_input(&InputEvent::ModifiersChanged(Modifiers {
         option: true,
         ..ctrl_shift
     }));
     assert!(!rt.quick_edit_copy(keybar).contains("Raw Vi"));
     rt.handle_input(&InputEvent::ModifiersChanged(Modifiers::NONE));
-    assert!(rt.quick_edit_copy(keybar).contains("Palette"));
+    assert!(rt.quick_edit_copy(keybar).contains("Cmds"));
 
     rt.handle_input(&InputEvent::MouseDown {
         col: 99,
@@ -3283,7 +3422,7 @@ fn global_window_shortcuts_panel_layout_and_chrome_toggles() {
     assert!(!rt.cx.shell.show_key_bar());
     assert!(
         !rt.quick_edit_copy(Rect::new(0, 29, 100, 1))
-            .contains("Palette")
+            .contains("Cmds")
     );
     rt.handle_input(&InputEvent::Key {
         code: KeyCode::Char('b'),
@@ -3292,11 +3431,11 @@ fn global_window_shortcuts_panel_layout_and_chrome_toggles() {
     assert!(rt.cx.shell.show_key_bar());
     assert!(
         rt.quick_edit_copy(Rect::new(0, 29, 100, 1))
-            .contains("Palette")
+            .contains("Cmds")
     );
     assert!(rt.open_document(&sample_file, DocumentMode::Editor, None));
     rt.handle_input(&InputEvent::ModifiersChanged(ctrl));
-    assert!(rt.quick_edit_copy(keybar).contains("Replac"));
+    assert!(rt.quick_edit_copy(keybar).contains("Repl"));
     rt.handle_input(&InputEvent::MouseDown {
         col: 50,
         row: 29,
@@ -5238,7 +5377,7 @@ fn every_settings_switch_takes_effect() {
     let selected = |rt: &F9Runtime| rt.cx.shell.panel(PanelSide::Left).selected.len();
     key(&mut rt, KeyCode::KeypadMultiply, none);
     assert_eq!(selected(&rt), 60);
-    assert!(screen(&rt).contains("Selected: 60 item(s)"));
+    assert!(screen(&rt).contains("Selected: 60 items"));
     change(&mut rt, &|s| s.panels.select_folders = true);
     key(&mut rt, KeyCode::KeypadPlus, none);
     key(&mut rt, KeyCode::Enter, none);

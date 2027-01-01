@@ -8,7 +8,9 @@ use f9_contracts::{CellGrid, InputEvent, KeyCode, Modifiers, MouseButton};
 use crate::buffer::{Rect, fill_rect, put_str_clipped};
 use crate::chrome::ChromePainter;
 use crate::navigation::ListNavigation;
-use crate::widgets::{DialogWidget, TextInput, WidgetId, WidgetKind};
+use crate::widgets::{
+    Button, DialogWidget, TextInput, WidgetId, WidgetKind, button_spacing, button_width,
+};
 
 /// Outcome returned when a [`Dialog`] handles an input event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +123,49 @@ impl PartialEq for DialogPayload {
 
 impl Eq for DialogPayload {}
 
+/// The narrowest window every dialog must fit.
+const MAX_GROWN_WIDTH: u16 = 80;
+
+/// The border button of a popup that `Esc` closes.
+pub(crate) const CLOSE_LABEL: &str = "(Esc) Close";
+
+/// Which rows of a dialog show, and where. In a window too short for all of them the buttons
+/// stay at the bottom and the rows above scroll.
+#[derive(Debug, Clone, Copy)]
+struct RowLayout {
+    inner: Rect,
+    /// First row that does not scroll.
+    pinned: u16,
+    /// Rows shown above the pinned ones.
+    body: u16,
+    scroll: u16,
+    /// Rows missing in the window.
+    missing: u16,
+}
+
+impl RowLayout {
+    /// The visible part of `rect` on the screen, empty for a row scrolled out.
+    fn area(&self, rect: Rect) -> Rect {
+        let (top, bottom, lead) = if rect.y >= self.pinned {
+            let shown = self.inner.height + self.missing;
+            (rect.y, rect.bottom().min(shown), self.missing)
+        } else {
+            let end = (self.scroll + self.body).min(self.pinned);
+            (rect.y.max(self.scroll), rect.bottom().min(end), self.scroll)
+        };
+        let x = self.inner.x.saturating_add(rect.x);
+        if top >= bottom {
+            return Rect::new(x, self.inner.y, 0, 0);
+        }
+        Rect::new(
+            x,
+            self.inner.y + top - lead,
+            rect.width.min(self.inner.right().saturating_sub(x)),
+            bottom - top,
+        )
+    }
+}
+
 /// Declarative modal dialog hosting positioned widgets with keyboard, IME, and mouse routing.
 #[derive(Debug, Clone)]
 pub struct Dialog {
@@ -128,6 +173,13 @@ pub struct Dialog {
     pub payload: DialogPayload,
     pub title: String,
     pub footer: Option<String>,
+    /// Labels with key hints, drawn as buttons in the bottom border. They take clicks but no
+    /// focus; the shell handles their keys. The id `cancel` closes the dialog.
+    pub footer_buttons: Vec<(WidgetId, String)>,
+    /// Where the last render put the footer buttons; each chrome sizes them differently.
+    footer_drawn: Vec<Rect>,
+    /// First row shown above the buttons when the window is too short for all rows.
+    scroll: u16,
     pub width: u16,
     pub height: u16,
     pub warning_style: bool,
@@ -147,6 +199,9 @@ impl Dialog {
             payload: DialogPayload::default(),
             title: title.into(),
             footer: None,
+            footer_buttons: Vec::new(),
+            footer_drawn: Vec::new(),
+            scroll: 0,
             width,
             height,
             warning_style: false,
@@ -195,6 +250,23 @@ impl Dialog {
         self
     }
 
+    /// Closes a dialog below `rows` content rows: a blank row, a separator and `buttons` from
+    /// left to right. Call it after the content, which starts in row 1; it sets the height.
+    pub fn add_button_row(&mut self, rows: u16, buttons: Vec<(WidgetId, Button)>) -> &mut Self {
+        self.height = rows + 6;
+        self.add_widget(
+            WidgetId("sep"),
+            Rect::new(0, rows + 2, self.width - 2, 1),
+            WidgetKind::Separator,
+        );
+        let content_focus = self.focused_index;
+        for (x, (id, button)) in (1..).zip(buttons) {
+            self.add_widget(id, Rect::new(x, rows + 3, 1, 1), WidgetKind::Button(button));
+        }
+        self.focused_index = content_focus.or_else(|| self.default_button());
+        self
+    }
+
     #[must_use]
     pub fn widget(&self, id: WidgetId) -> Option<&DialogWidget> {
         self.widgets.iter().find(|w| w.id == id)
@@ -223,7 +295,7 @@ impl Dialog {
 
     #[must_use]
     pub fn frame_rect(&self, container: Rect) -> Rect {
-        let centered = Rect::centered(container, self.width, self.height);
+        let centered = Rect::centered(container, self.outer_width(), self.height);
         match self.anchor_x {
             Some(x) => Rect {
                 x: x.clamp(container.x, container.right() - centered.width),
@@ -233,15 +305,141 @@ impl Dialog {
         }
     }
 
-    fn widget_rect(inner: Rect, widget: Rect) -> Rect {
-        let x = inner.x.saturating_add(widget.x);
-        let y = inner.y.saturating_add(widget.y);
-        Rect::new(
-            x,
-            y,
-            widget.width.min(inner.right().saturating_sub(x)),
-            widget.height.min(inner.bottom().saturating_sub(y)),
-        )
+    /// The buttons on row `y` from left to right, unless another control shares the row.
+    fn button_row(&self, y: u16) -> Vec<usize> {
+        let mut row = Vec::new();
+        for (index, widget) in self.widgets.iter().enumerate() {
+            if !(widget.rect.y..widget.rect.bottom()).contains(&y) {
+                continue;
+            }
+            if !matches!(widget.kind, WidgetKind::Button(_)) {
+                return Vec::new();
+            }
+            row.push(index);
+        }
+        row.sort_by_key(|&index| self.widgets[index].rect.x);
+        row
+    }
+
+    fn button_widths(&self, row: &[usize], compact: bool) -> Vec<u16> {
+        row.iter()
+            .filter_map(|&index| match &self.widgets[index].kind {
+                WidgetKind::Button(button) => Some(button.width(compact)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The width with room for every button row.
+    pub(crate) fn outer_width(&self) -> u16 {
+        self.widgets
+            .iter()
+            .filter(|widget| matches!(widget.kind, WidgetKind::Button(_)))
+            .map(|widget| {
+                let row = self.button_row(widget.rect.y);
+                let total: u16 = self.button_widths(&row, false).iter().sum();
+                let gaps = u16::try_from(row.len().saturating_sub(1)).unwrap_or(0);
+                (total + gaps + 4).min(MAX_GROWN_WIDTH)
+            })
+            .fold(self.width.max(self.footer_width()), u16::max)
+    }
+
+    fn footer_width(&self) -> u16 {
+        let gaps = u16::try_from(self.footer_buttons.len()).unwrap_or(0);
+        let width = |compact| {
+            let labels = self.footer_buttons.iter();
+            let total: u16 = labels.map(|(_, label)| button_width(label, compact)).sum();
+            total + gaps + 3
+        };
+        // Buttons that do not fit in a narrower window are left out, so this may exceed the limit.
+        if width(false) > MAX_GROWN_WIDTH {
+            width(true)
+        } else {
+            width(false)
+        }
+    }
+
+    /// Where widget `index` goes inside the frame, and whether it is a compact button.
+    /// Button rows are centred and spaced by their drawn widths; the declared position of a
+    /// button only gives its order. `room` is the width inside the frame.
+    pub(crate) fn placed_rect(&self, index: usize, room: u16) -> (Rect, bool) {
+        let rect = self.widgets[index].rect;
+        if !matches!(self.widgets[index].kind, WidgetKind::Button(_)) {
+            return (rect, false);
+        }
+        let row = self.button_row(rect.y);
+        let Some(at) = row.iter().position(|&button| button == index) else {
+            return (rect, false);
+        };
+        // A cell stays free on both sides of the row.
+        let (compact, gap) = button_spacing(room.saturating_sub(2), row.len(), |compact| {
+            self.button_widths(&row, compact).iter().sum()
+        })
+        .unwrap_or((true, 0));
+        let widths = self.button_widths(&row, compact);
+        let total: u16 = widths.iter().sum();
+        let gaps = u16::try_from(row.len() - 1).unwrap_or(0);
+        let ahead: u16 = widths[..at].iter().map(|width| width + gap).sum();
+        let placed = Rect {
+            x: room.saturating_sub(total + gap * gaps) / 2 + ahead,
+            width: widths[at],
+            ..rect
+        };
+        (placed, compact)
+    }
+
+    fn row_layout(&self, container: Rect) -> RowLayout {
+        let inner = self.frame_rect(container).inset(1, 1);
+        let content = self.height.saturating_sub(2);
+        let missing = content.saturating_sub(inner.height);
+        let buttons = self
+            .widgets
+            .iter()
+            .filter(|widget| matches!(widget.kind, WidgetKind::Button(_)))
+            .map(|widget| widget.rect.y)
+            .max()
+            .filter(|&row| !self.button_row(row).is_empty());
+        let pinned = buttons.map_or(content, |row| {
+            let separated = self
+                .widgets
+                .iter()
+                .any(|w| matches!(w.kind, WidgetKind::Separator) && w.rect.y + 1 == row);
+            row - u16::from(separated)
+        });
+        let below = content.saturating_sub(pinned);
+        if missing == 0 || below >= inner.height {
+            return RowLayout {
+                inner,
+                pinned: content,
+                body: content,
+                scroll: 0,
+                missing: 0,
+            };
+        }
+        let body = inner.height - below;
+        RowLayout {
+            inner,
+            pinned,
+            body,
+            scroll: self.scroll.min(pinned.saturating_sub(body)),
+            missing,
+        }
+    }
+
+    /// Scrolls the rows above the buttons so that the focused control and the row above it show.
+    fn reveal_focus(&mut self, container: Rect) {
+        let layout = self.row_layout(container);
+        self.scroll = layout.scroll;
+        let Some(rect) = self.focused_index.map(|index| self.widgets[index].rect) else {
+            return;
+        };
+        if layout.missing > 0 && rect.y < layout.pinned {
+            let end = rect.bottom().min(layout.pinned);
+            self.scroll = self
+                .scroll
+                .max(end.saturating_sub(layout.body))
+                .min(rect.y.saturating_sub(1));
+        }
     }
 
     fn focus_widget(&mut self, index: usize) {
@@ -301,11 +499,11 @@ impl Dialog {
         }
     }
 
-    fn navigate_list(&mut self, navigation: ListNavigation, inner: Rect) {
+    fn navigate_list(&mut self, navigation: ListNavigation, layout: RowLayout) {
         let lists = || {
             self.widgets.iter().enumerate().filter(|(_, widget)| {
                 matches!(&widget.kind, WidgetKind::ListBox(list) if !list.disabled)
-                    && !Self::widget_rect(inner, widget.rect).is_empty()
+                    && !layout.area(widget.rect).is_empty()
             })
         };
         let target = lists()
@@ -316,7 +514,7 @@ impl Dialog {
                 candidates.next().is_none().then_some(primary)
             });
         if let Some((index, widget)) = target {
-            let rows = usize::from(Self::widget_rect(inner, widget.rect).height);
+            let rows = usize::from(layout.area(widget.rect).height);
             if let WidgetKind::ListBox(list) = &mut self.widgets[index].kind {
                 list.navigate(navigation, rows);
             }
@@ -331,7 +529,8 @@ impl Dialog {
     /// Routes an [`InputEvent`] into the dialog and returns its [`DialogOutcome`].
     #[allow(clippy::too_many_lines)]
     pub fn handle_input(&mut self, event: &InputEvent, container: Rect) -> DialogOutcome {
-        let inner = self.frame_rect(container).inset(1, 1);
+        let layout = self.row_layout(container);
+        let room = layout.inner.width;
         if self.menu_style {
             match *event {
                 InputEvent::MouseDown { col, row, .. }
@@ -341,7 +540,7 @@ impl Dialog {
                 }
                 InputEvent::Scroll { delta_y, .. } => {
                     for widget in &mut self.widgets {
-                        let rows = usize::from(Self::widget_rect(inner, widget.rect).height);
+                        let rows = usize::from(layout.area(widget.rect).height);
                         if let WidgetKind::ListBox(list) = &mut widget.kind {
                             let step = if delta_y < 0 { 1 } else { -1 };
                             for _ in 0..delta_y.unsigned_abs().min(20) {
@@ -362,18 +561,28 @@ impl Dialog {
             ..
         } = *event
         {
-            if let Some(idx) = self.widgets.iter().position(|w| {
-                w.is_focusable() && Self::widget_rect(inner, w.rect).contains(col, row)
+            let mut footer = self.footer_drawn.iter();
+            if let Some(at) = footer.position(|rect| rect.contains(col, row)) {
+                return match self.footer_buttons[at].0 {
+                    WidgetId("cancel") => DialogOutcome::Cancelled,
+                    id => DialogOutcome::Accepted(id),
+                };
+            }
+            if let Some(idx) = (0..self.widgets.len()).find(|&idx| {
+                self.widgets[idx].is_focusable()
+                    && layout
+                        .area(self.placed_rect(idx, room).0)
+                        .contains(col, row)
             }) {
                 self.focus_widget(idx);
                 let widget = &mut self.widgets[idx];
-                let area = Self::widget_rect(inner, widget.rect);
+                let area = layout.area(widget.rect);
                 if let WidgetKind::Table(table) = &mut widget.kind {
                     table.click(row - area.y, area);
                     return DialogOutcome::Running;
                 }
                 if let WidgetKind::ListBox(list) = &mut widget.kind {
-                    let item = list.scroll_top + usize::from(row - (inner.y + widget.rect.y));
+                    let item = list.scroll_top + usize::from(row - area.y);
                     list.select_row(item, usize::from(area.height));
                     return if list.menu && item < list.items.len() && list.selected == item {
                         DialogOutcome::Accepted(widget.id)
@@ -428,7 +637,7 @@ impl Dialog {
         }) = self.focused_index.and_then(|idx| self.widgets.get_mut(idx))
             && combo.expanded
         {
-            let anchor = Self::widget_rect(inner, *rect);
+            let anchor = layout.area(*rect);
             let rows = combo.popup_rect(anchor, container).inset(1, 1).height;
             if combo.handle_input_with_rows(event, rows) {
                 return DialogOutcome::Running;
@@ -437,7 +646,7 @@ impl Dialog {
 
         let focused = self.focused_index;
         for (idx, widget) in self.widgets.iter_mut().enumerate() {
-            let area = Self::widget_rect(inner, widget.rect);
+            let area = layout.area(widget.rect);
             if let WidgetKind::Table(table) = &mut widget.kind
                 && table.handle_input(event, area, focused == Some(idx))
             {
@@ -457,7 +666,7 @@ impl Dialog {
                         )
                 });
             if !navigation.is_boundary() || !focused_field {
-                self.navigate_list(navigation, inner);
+                self.navigate_list(navigation, layout);
                 return DialogOutcome::Running;
             }
         }
@@ -534,7 +743,7 @@ impl Dialog {
                 let _ = combo.handle_input(event);
             }
             WidgetKind::ListBox(lb) => {
-                let vp = usize::from(Self::widget_rect(inner, widget.rect).height);
+                let vp = usize::from(layout.area(widget.rect).height);
                 match event {
                     InputEvent::Key {
                         code: KeyCode::Down,
@@ -663,13 +872,34 @@ impl Dialog {
             );
         }
 
-        let inner = frame.inset(1, 1);
+        let labels: Vec<&str> = self
+            .footer_buttons
+            .iter()
+            .map(|(_, label)| label.as_str())
+            .collect();
+        self.footer_drawn =
+            painter.draw_frame_buttons(grid, frame, &labels, box_colors, self.menu_style);
+
+        self.reveal_focus(container);
+        let layout = self.row_layout(container);
         let mut expanded_combo: Option<(usize, Rect)> = None;
         let mut cursor = None;
+        let enter_index = self
+            .focused_index
+            .filter(|&idx| matches!(self.widgets[idx].kind, WidgetKind::Button(_)))
+            .or_else(|| self.default_button());
+        let rects: Vec<(Rect, bool)> = (0..self.widgets.len())
+            .map(|idx| {
+                let (rect, compact) = self.placed_rect(idx, layout.inner.width);
+                (layout.area(rect), compact)
+            })
+            .collect();
 
-        for (idx, widget) in self.widgets.iter_mut().enumerate() {
+        for (idx, (widget, (abs, compact))) in self.widgets.iter_mut().zip(rects).enumerate() {
+            if abs.is_empty() {
+                continue;
+            }
             let focused = self.focused_index == Some(idx);
-            let abs = Self::widget_rect(inner, widget.rect);
             match &mut widget.kind {
                 WidgetKind::Label(text) => {
                     put_str_clipped(
@@ -732,9 +962,30 @@ impl Dialog {
                 }
                 WidgetKind::Table(table) => table.render(grid, abs, painter, focused),
                 WidgetKind::Button(btn) => {
-                    let _ = btn.render(grid, abs.x, abs.y, painter, focused);
+                    let _ = btn.render(
+                        grid,
+                        abs.x,
+                        abs.y,
+                        painter,
+                        focused,
+                        enter_index == Some(idx),
+                        compact,
+                    );
                 }
             }
+        }
+
+        if layout.missing > 0 && layout.body < layout.pinned {
+            let steps = usize::from(layout.pinned - layout.body);
+            painter.draw_vscrollbar(
+                grid,
+                frame.right() - 1,
+                layout.inner.y,
+                layout.body,
+                usize::from(layout.scroll),
+                steps + 1,
+                box_colors,
+            );
         }
 
         // Render expanded ComboBox popup above sibling widgets.

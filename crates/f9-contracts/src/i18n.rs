@@ -1,5 +1,16 @@
 //! Pure localization contract (`UiLocalizer`) decoupling `f9-tui` from `f9-core`'s `fluent-bundle` loader.
 
+/// `count` with the English `noun` in singular or plural, as `1 item` and `3 items`.
+#[must_use]
+pub fn count_of(count: usize, noun: &str) -> String {
+    let ending = match (count, noun.ends_with('s')) {
+        (1, _) => "",
+        (_, true) => "es",
+        (_, false) => "s",
+    };
+    format!("{count} {noun}{ending}")
+}
+
 /// Read-only localization lookup service implemented by `f9-core::FluentLocalizer`
 /// and consumed by `f9-tui` menus, keybars, and dialogs.
 pub trait UiLocalizer: std::fmt::Debug + Send + Sync {

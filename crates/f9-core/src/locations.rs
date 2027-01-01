@@ -114,7 +114,7 @@ pub fn location_menu_labels(items: &[LocationItem], home: Option<&Path>) -> Vec<
                     _ => None,
                 };
                 let prefix = hotkey.map_or_else(|| "  ".to_owned(), |key| format!("&{key} "));
-                let mut columns = vec![format!("{:>path_w$}", truncate_end(path, path_w))];
+                let mut columns = vec![format!("{:>path_w$}", truncate_start(path, path_w))];
                 if size_w > 0 {
                     let size = if used.is_empty() {
                         String::new()
@@ -240,12 +240,21 @@ fn escape(text: &str) -> String {
     text.replace('&', "&&")
 }
 
+fn truncate_start(text: &str, cells: usize) -> String {
+    let len = text.chars().count();
+    if len <= cells {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().skip(len + 1 - cells).collect();
+    format!("…{kept}")
+}
+
 fn truncate_end(text: &str, cells: usize) -> String {
     if text.chars().count() <= cells {
         return text.to_owned();
     }
-    let kept: String = text.chars().take(cells.saturating_sub(3)).collect();
-    format!("{kept}...")
+    let kept: String = text.chars().take(cells.saturating_sub(1)).collect();
+    format!("{kept}…")
 }
 
 fn truncate_center(text: &str, cells: usize) -> String {
@@ -253,10 +262,10 @@ fn truncate_center(text: &str, cells: usize) -> String {
     if len <= cells {
         return text.to_owned();
     }
-    let keep = cells.saturating_sub(3);
+    let keep = cells.saturating_sub(1);
     let head: String = text.chars().take(keep - keep / 2).collect();
     let tail: String = text.chars().skip(len - keep / 2).collect();
-    format!("{head}...{tail}")
+    format!("{head}…{tail}")
 }
 
 /// Ejects the disk behind an external volume, or unmounts a network share.

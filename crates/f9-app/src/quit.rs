@@ -86,26 +86,19 @@ impl F9Runtime {
         if self.asked(DialogKind::QuitUnsaved) {
             return;
         }
-        let mut dialog = Dialog::new("Quit F9", 64, 8).with_kind(DialogKind::QuitUnsaved);
+        let mut dialog = Dialog::new("Quit F9", 64, 0).with_kind(DialogKind::QuitUnsaved);
         dialog.add_widget(
             WidgetId("prompt"),
-            Rect::new(1, 1, 60, 1),
+            Rect::new(2, 1, 58, 1),
             WidgetKind::Label("There are unsaved changes. Save them before quitting?".into()),
         );
-        dialog.add_widget(
-            WidgetId("save"),
-            Rect::new(8, 4, 12, 1),
-            WidgetKind::Button(Button::new("&Save").default_button()),
-        );
-        dialog.add_widget(
-            WidgetId("discard"),
-            Rect::new(23, 4, 15, 1),
-            WidgetKind::Button(Button::new("&Don't Save")),
-        );
-        dialog.add_widget(
-            WidgetId("cancel"),
-            Rect::new(42, 4, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dialog.add_button_row(
+            1,
+            vec![
+                (WidgetId("save"), Button::new("&Save").default_button()),
+                (WidgetId("discard"), Button::new("&Don't Save")),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         self.cx.shell.dialogs_mut().push(dialog);
     }

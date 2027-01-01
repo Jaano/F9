@@ -857,32 +857,54 @@ pub unsafe extern "C" fn f9_runtime_about_json(
     unsafe { write_bytes_to_out_buf(&json, out_buf, out_cap) }
 }
 
-/// Loads a named [`ThemeSpec`] bundle as UTF-8 JSON into `out_buf`.
+/// Tells the runtime whether macOS shows its dark appearance; true when the theme changed and
+/// the renderer assets have to be read again.
+///
+/// # Safety
+/// `runtime` must either be null or a valid, exclusively borrowed `F9Runtime` pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn f9_runtime_set_dark_appearance(
+    runtime: *mut F9Runtime,
+    dark: bool,
+) -> bool {
+    unsafe {
+        with_runtime(runtime, "f9_runtime_set_dark_appearance", |rt| {
+            rt.set_dark_appearance(dark)
+        })
+    }
+    .unwrap_or(false)
+}
+
+/// Loads a named theme for a slot as `ThemeDraftDto` JSON into `out_buf`.
 ///
 /// # Safety
 /// `runtime` must be valid, `theme_name_utf8` must be NUL-terminated UTF-8, and `out_buf` writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn f9_runtime_load_theme_json(
     runtime: *const F9Runtime,
+    slot: u32,
     theme_name_utf8: *const c_char,
     out_buf: *mut u8,
     out_cap: usize,
 ) -> usize {
+    let Some(slot) = config_bridge::theme_slot(slot) else {
+        return 0;
+    };
     if theme_name_utf8.is_null() {
         return 0;
     }
     let Ok(name) = unsafe { CStr::from_ptr(theme_name_utf8) }.to_str() else {
         return 0;
     };
-    let Some(spec) = (unsafe {
+    let Some(draft) = (unsafe {
         read_runtime(runtime, "f9_runtime_load_theme_json", |rt| {
-            rt.load_theme_dto(name)
+            config_bridge::load_theme(rt, slot, name)
         })
     })
     .flatten() else {
         return 0;
     };
-    let Ok(json) = serde_json::to_vec(&spec) else {
+    let Ok(json) = serde_json::to_vec(&draft) else {
         return 0;
     };
     unsafe { write_bytes_to_out_buf(&json, out_buf, out_cap) }
@@ -895,9 +917,13 @@ pub unsafe extern "C" fn f9_runtime_load_theme_json(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn f9_runtime_preview_theme_json(
     runtime: *mut F9Runtime,
+    slot: u32,
     json_utf8: *const u8,
     json_len: usize,
 ) -> bool {
+    let Some(slot) = config_bridge::theme_slot(slot) else {
+        return false;
+    };
     if json_utf8.is_null() || json_len == 0 {
         return false;
     }
@@ -907,7 +933,7 @@ pub unsafe extern "C" fn f9_runtime_preview_theme_json(
     };
     unsafe {
         with_runtime(runtime, "f9_runtime_preview_theme_json", |rt| {
-            rt.preview_theme_spec(spec);
+            rt.preview_theme_spec(slot, spec);
         })
     }
     .is_some()
@@ -929,7 +955,8 @@ pub unsafe extern "C" fn f9_runtime_revert_theme_preview(runtime: *mut F9Runtime
     .is_some()
 }
 
-/// Atomically stages and saves a customized [`ThemeSpec`] bundle into the user themes directory.
+/// Atomically saves a customized [`ThemeSpec`] into the user themes directory and previews it;
+/// committing settings that name it activates it.
 ///
 /// # Safety
 /// `runtime` must be valid, `json_utf8` valid for `json_len` bytes, and `source_theme_name_utf8`
@@ -937,10 +964,14 @@ pub unsafe extern "C" fn f9_runtime_revert_theme_preview(runtime: *mut F9Runtime
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn f9_runtime_save_theme_json(
     runtime: *mut F9Runtime,
+    slot: u32,
     json_utf8: *const u8,
     json_len: usize,
     source_theme_name_utf8: *const c_char,
 ) -> bool {
+    let Some(slot) = config_bridge::theme_slot(slot) else {
+        return false;
+    };
     if json_utf8.is_null() || json_len == 0 {
         return false;
     }
@@ -957,7 +988,7 @@ pub unsafe extern "C" fn f9_runtime_save_theme_json(
     };
     unsafe {
         with_runtime(runtime, "f9_runtime_save_theme_json", |rt| {
-            rt.save_user_theme_spec(&spec, source_name).is_ok()
+            rt.save_user_theme_spec(slot, &spec, source_name).is_ok()
         })
     }
     .unwrap_or(false)

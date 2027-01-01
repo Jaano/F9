@@ -13,7 +13,9 @@ use std::collections::BTreeSet;
 
 use f9_contracts::{CellGrid, CustomGlyph, InputEvent, KeyCode, Modifiers};
 
-use crate::buffer::{Rect, char_display_width, fill_rect, put_str_clipped, str_display_width};
+use crate::buffer::{
+    Rect, char_display_width, fill_rect, put_str_clipped, shorten_end, str_display_width,
+};
 use crate::chrome::{
     ButtonVisualState, CheckState, ChromePainter, draw_hotkey_text, extract_hotkey,
 };
@@ -1064,6 +1066,7 @@ impl ListBox {
                 fill_rect(grid, row_rect, ' ', colors.fg, colors.bg, 0);
                 if self.row_text == RowText::Hotkeys {
                     draw_hotkey_text(grid, row_rect, rect.x, y, item, colors, highlight);
+                    painter.connect_text_lines(grid, row_rect);
                 } else {
                     let shown = self.row_text.fit(item, text_w.saturating_sub(2));
                     let x = rect.x + 1;
@@ -1080,6 +1083,10 @@ impl ListBox {
             };
             fill_rect(grid, row_rect, ' ', colors.fg, colors.bg, 0);
             put_str_clipped(grid, row_rect, rect.x, y, item, colors.fg, colors.bg, 0);
+            painter.connect_text_lines(grid, row_rect);
+        }
+        if self.menu {
+            join_menu_dividers(grid, rect, painter);
         }
 
         if has_sb {
@@ -1091,6 +1098,53 @@ impl ListBox {
                 self.selected,
                 self.items.len(),
                 palette.panel_scrollbar,
+            );
+        }
+    }
+}
+
+/// Joins the column dividers of menu rows to the separators and the frame around them.
+fn join_menu_dividers(grid: &mut CellGrid, rect: Rect, painter: &ChromePainter<'_>) {
+    for y in rect.y..rect.bottom().min(grid.rows()) {
+        for x in rect.x..rect.right().min(grid.cols()) {
+            let index = usize::from(y) * usize::from(grid.cols()) + usize::from(x);
+            if grid.cells()[index].codepoint != CustomGlyph::InnerVert as u32 {
+                continue;
+            }
+            if let Some(above) = y.checked_sub(1) {
+                painter.join_divider(
+                    grid,
+                    x,
+                    above,
+                    CustomGlyph::OuterTop,
+                    CustomGlyph::OuterTeeTop,
+                );
+                painter.join_divider(
+                    grid,
+                    x,
+                    above,
+                    CustomGlyph::InnerHoriz,
+                    CustomGlyph::InnerTeeTop,
+                );
+            }
+            let below = index + 2 * usize::from(grid.cols());
+            let continues = y + 2 < rect.bottom()
+                && grid
+                    .cells()
+                    .get(below)
+                    .is_some_and(|cell| cell.codepoint == CustomGlyph::InnerVert as u32);
+            let tee = if continues {
+                CustomGlyph::InnerCross
+            } else {
+                CustomGlyph::InnerTeeBottom
+            };
+            painter.join_divider(grid, x, y + 1, CustomGlyph::InnerHoriz, tee);
+            painter.join_divider(
+                grid,
+                x,
+                y + 1,
+                CustomGlyph::OuterBottom,
+                CustomGlyph::OuterTeeBottom,
             );
         }
     }
@@ -1114,26 +1168,47 @@ impl RowText {
     pub fn fit(&self, row: &str, width: u16) -> String {
         match self {
             Self::Hotkeys => row.replace("&&", "\0").replace('&', "").replace('\0', "&"),
-            Self::Command => fit_end(&row.replace(char::is_control, " "), width),
+            Self::Command => shorten_end(&row.replace(char::is_control, " "), width),
             Self::Path { home } => fit_path(&row.replace(char::is_control, " "), home, width),
         }
     }
 }
 
-fn fit_end(text: &str, width: u16) -> String {
-    if str_display_width(text) <= width {
-        return text.to_owned();
+/// Cells a drawn button takes besides its label.
+const BUTTON_PADDING: u16 = 6;
+
+/// A button label behind the keys that press it.
+/// Without `shown` blanks stand in for the keys, so that the button keeps its width.
+pub(crate) fn keyed_label(keys: &str, label: &str, shown: bool) -> String {
+    if shown {
+        return format!("{keys}{label}");
     }
-    let room = width.saturating_sub(1);
-    let mut used = 0;
-    let end = text
-        .char_indices()
-        .find(|&(_, ch)| {
-            used += char_display_width(ch);
-            used > room
-        })
-        .map_or(text.len(), |(index, _)| index);
-    format!("{}…", &text[..end])
+    let left = keys.len() / 2;
+    let right = keys.len() - left;
+    format!("{:left$}{label}{:right$}", "", "")
+}
+
+/// The width of a drawn button with an `&` hotkey label.
+pub(crate) fn button_width(label: &str, compact: bool) -> u16 {
+    let padding = if compact {
+        BUTTON_PADDING - 2
+    } else {
+        BUTTON_PADDING
+    };
+    str_display_width(&RowText::Hotkeys.fit(label, 0)) + padding
+}
+
+/// Picks compact buttons and the gap for a row of `count` buttons in `room` cells, where `total`
+/// gives their summed width. Buttons shrink before they touch; `None` when nothing fits.
+pub(crate) fn button_spacing(
+    room: u16,
+    count: usize,
+    total: impl Fn(bool) -> u16,
+) -> Option<(bool, u16)> {
+    let gaps = u16::try_from(count.saturating_sub(1)).unwrap_or(0);
+    [(false, 2), (false, 1), (true, 1), (true, 0)]
+        .into_iter()
+        .find(|&(compact, gap)| total(compact) + gap * gaps <= room)
 }
 
 /// Push button control.
@@ -1168,6 +1243,28 @@ impl Button {
         self
     }
 
+    /// The label with its key hints; `enter` tells whether Enter presses this button now.
+    /// Square brackets mark what Enter does, parentheses a key that has to be pressed.
+    #[must_use]
+    pub fn caption(&self, enter: bool) -> String {
+        let label = &self.label;
+        match (self.is_default, self.is_cancel) {
+            (true, true) if enter => format!("[Enter/Esc] {label}"),
+            (true, true) => keyed_label("Enter/", &format!("(Esc) {label}"), false),
+            (true, false) => keyed_label("[Enter] ", label, enter),
+            (false, true) => format!("(Esc) {label}"),
+            (false, false) => label.clone(),
+        }
+    }
+
+    /// The drawn width, the same whether or not Enter presses the button.
+    #[must_use]
+    pub fn width(&self, compact: bool) -> u16 {
+        button_width(&self.caption(true), compact)
+    }
+
+    /// Draws the button; `enter` tells whether Enter presses it now.
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &self,
         grid: &mut CellGrid,
@@ -1175,16 +1272,20 @@ impl Button {
         y: u16,
         painter: &ChromePainter<'_>,
         focused: bool,
+        enter: bool,
+        compact: bool,
     ) -> u16 {
         painter.draw_button(
             grid,
             x,
             y,
-            &self.label,
+            &self.caption(enter),
             ButtonVisualState {
                 focused,
                 is_default: self.is_default,
                 disabled: self.disabled,
+                compact,
+                on_border: false,
             },
             painter.palette().dialog_box.bg,
         )
@@ -1447,5 +1548,55 @@ mod tests {
             modifiers: Modifiers::NONE,
         }));
         assert_eq!(combo.selected_text(), "F9 Classic");
+    }
+
+    #[test]
+    fn list_lines_are_procedural_and_join_menu_separators() {
+        for procedural in [true, false] {
+            let mut palette = crate::chrome::ThemePalette::nu8_default();
+            palette.chrome.procedural_box_drawing = procedural;
+            let painter = ChromePainter::new(&palette);
+            let mut grid = CellGrid::new(12, 5);
+            painter.draw_outer_box(
+                &mut grid,
+                Rect::new(0, 0, 12, 5),
+                palette.menu_box,
+                palette.menu_title,
+                None,
+                false,
+            );
+            let rows = ["a │ b", "", "c │ d"].map(str::to_owned).to_vec();
+            let list = Rect::new(1, 1, 10, 3);
+            ListBox::menu(rows, BTreeSet::from([1])).render(&mut grid, list, &painter, true);
+            let glyphs: Vec<u32> = (0..5).map(|y| grid.cells()[y * 12 + 3].codepoint).collect();
+            let framed = |glyph: CustomGlyph| {
+                if procedural {
+                    glyph as u32
+                } else {
+                    CustomGlyph::fallback_char(glyph as u32) as u32
+                }
+            };
+            assert_eq!(
+                glyphs,
+                [
+                    framed(CustomGlyph::OuterTeeTop),
+                    CustomGlyph::InnerVert as u32,
+                    CustomGlyph::InnerCross as u32,
+                    CustomGlyph::InnerVert as u32,
+                    framed(CustomGlyph::OuterTeeBottom),
+                ]
+            );
+
+            let tree = vec!["├── src".to_owned(), "│   └── f9".to_owned()];
+            ListBox::new(tree).render(&mut grid, list, &painter, true);
+            for (x, y, glyph) in [
+                (1, 1, CustomGlyph::InnerTeeLeft),
+                (2, 1, CustomGlyph::InnerHoriz),
+                (1, 2, CustomGlyph::InnerVert),
+                (5, 2, CustomGlyph::InnerBottomLeft),
+            ] {
+                assert_eq!(grid.cells()[y * 12 + x].codepoint, glyph as u32);
+            }
+        }
     }
 }

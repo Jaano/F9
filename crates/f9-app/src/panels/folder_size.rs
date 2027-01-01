@@ -351,7 +351,7 @@ impl Panels {
                 }
                 (lines, progress.stats[0].size)
             }
-            None => (vec!["<Directory>".to_owned()], 0),
+            None => (vec!["<Folder>".to_owned()], 0),
         };
         let panel = cx.shell.panel_mut(side);
         panel.quick_view = QuickViewContent {

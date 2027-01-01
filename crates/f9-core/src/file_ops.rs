@@ -5,7 +5,7 @@
 
 use f9_contracts::{
     CopyCapabilities, LinkCapabilities, LinkType, PanelCapabilities, PanelError, PanelResult,
-    PanelSession,
+    PanelSession, count_of,
 };
 
 /// Dialog option enablement derived strictly from `CopyCapabilities::combine(src, dst)`.
@@ -161,14 +161,14 @@ impl FileOperations {
         if item_names.is_empty() {
             return Err(PanelError::NotFound("no items selected".to_owned()));
         }
-        let count = item_names.len();
+        let items = count_of(item_names.len(), "item");
         let effective_trash = use_trash && !secure_wipe;
         let prompt = if secure_wipe {
-            format!("Securely wipe {count} item(s)? This cannot be undone.")
+            format!("Securely wipe {items}? This cannot be undone.")
         } else if effective_trash {
-            format!("Move {count} item(s) to Trash?")
+            format!("Move {items} to Trash?")
         } else {
-            format!("Permanently delete {count} item(s)?")
+            format!("Permanently delete {items}?")
         };
         Ok(DeletePlan {
             item_names,

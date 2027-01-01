@@ -10,7 +10,13 @@ A fast, keyboard-first dual-panel file manager for macOS, built with a Rust core
 - **Archives**: browse, create and extract `.zip`, `.tar`, `.tar.gz`, `.tar.zst` and `.7z`
 - **Remote files**: SFTP, SCP, FTP, FTPS, WebDAV and Android devices over ADB, with passwords in the macOS Keychain
 - **Task manager**: list, inspect and end processes
-- **Themes**: NU8, F9 Classic, F9 Gold and Remodernized, with a built-in theme editor
+- **Themes**: six bundled themes, a built-in theme editor, and separate themes for macOS light and dark mode
+  - NU8
+  - F9 Classic
+  - F9 Gold
+  - Remodernized
+  - Remodernized Dark
+  - NC Classic
 
 F9 does not support VoiceOver yet.
 

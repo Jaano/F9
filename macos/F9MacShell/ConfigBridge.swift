@@ -37,8 +37,26 @@ public enum InputCursorShapeDTO: String, Codable, CaseIterable {
     case block
 }
 
+/// When a chosen theme is used; `always` counts while the theme does not follow macOS.
+public enum ThemeSlotDTO: String, Codable, Equatable {
+    case always
+    case light
+    case dark
+
+    var code: UInt32 {
+        switch self {
+        case .always: return F9_THEME_SLOT_ALWAYS
+        case .light: return F9_THEME_SLOT_LIGHT
+        case .dark: return F9_THEME_SLOT_DARK
+        }
+    }
+}
+
 public struct InterfaceSettingsDTO: Codable, Equatable {
     public var theme: String
+    public var theme_follows_system: Bool
+    public var light_theme: String
+    public var dark_theme: String
     public var show_key_bar: Bool
     public var show_menu_bar: Bool
     public var panel_console_lines: UInt8
@@ -47,6 +65,33 @@ public struct InterfaceSettingsDTO: Codable, Equatable {
     public var console_font_name: String?
     public var console_font_size: UInt16?
     public var mouse_enabled: Bool
+
+    subscript(themeFor slot: ThemeSlotDTO) -> String {
+        get {
+            switch slot {
+            case .always: return theme
+            case .light: return light_theme
+            case .dark: return dark_theme
+            }
+        }
+        set {
+            switch slot {
+            case .always: theme = newValue
+            case .light: light_theme = newValue
+            case .dark: dark_theme = newValue
+            }
+        }
+    }
+
+    /// Takes over the theme choice and the console font of `other`.
+    mutating func copyAppearance(from other: InterfaceSettingsDTO) {
+        theme = other.theme
+        theme_follows_system = other.theme_follows_system
+        light_theme = other.light_theme
+        dark_theme = other.dark_theme
+        console_font_name = other.console_font_name
+        console_font_size = other.console_font_size
+    }
 }
 
 public struct EditorSettingsDTO: Codable, Equatable {
@@ -494,6 +539,12 @@ public struct ThemeSpecDTO: Codable, Equatable {
     public var highlights: ThemeHighlightFileDTO
 }
 
+/// A theme loaded for editing; `source_name` is the preset it started from.
+public struct ThemeDraftDTO: Codable, Equatable {
+    public var theme: ThemeSpecDTO
+    public var source_name: String
+}
+
 public struct ThemeSummaryDTO: Codable, Equatable, Identifiable {
     public var id: String { name }
     public var name: String
@@ -525,6 +576,7 @@ public struct ConfigSnapshotDTO: Codable, Equatable {
     public var themes: [ThemeSummaryDTO]
     public var active_theme: ThemeSpecDTO
     public var theme_source: String
+    public var theme_slot: ThemeSlotDTO
     public var about: AboutInfoDTO
 }
 
@@ -553,6 +605,12 @@ public extension Color {
     }
 }
 
+extension NSApplication {
+    var isDarkAppearance: Bool {
+        effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+}
+
 // MARK: - Thin Observable FFI Bridge (Zero Business Logic in Swift)
 
 public final class F9ConfigBridge: ObservableObject {
@@ -564,6 +622,9 @@ public final class F9ConfigBridge: ObservableObject {
 
     private var savedFontName: String?
     private var savedFontSize: CGFloat?
+    /// The saved font belongs to the theme of the other macOS appearance.
+    private var savedFontIsStale = false
+    private var appearanceObservation: NSKeyValueObservation?
     private var includeThemeCatalog = false
 
     public init(runtime: OpaquePointer, consoleView: F9ConsoleView?) {
@@ -574,6 +635,7 @@ public final class F9ConfigBridge: ObservableObject {
     /// Detaches the underlying Rust `F9Runtime` pointer before shutdown so SwiftUI
     /// window-close delegates (e.g. `windowWillClose` reverting preview) never touch freed memory.
     public func detachRuntime() {
+        appearanceObservation = nil
         runtime = nil
         consoleView = nil
     }
@@ -610,16 +672,16 @@ public final class F9ConfigBridge: ObservableObject {
         }
     }
 
-    public func loadTheme(name: String) -> ThemeSpecDTO? {
+    public func loadTheme(name: String, for slot: ThemeSlotDTO = .always) -> ThemeDraftDTO? {
         guard let runtime = runtime else { return nil }
         guard let data = readJsonBytes({ ptr, cap in
             name.withCString { cStr in
-                f9_runtime_load_theme_json(runtime, cStr, ptr, cap)
+                f9_runtime_load_theme_json(runtime, slot.code, cStr, ptr, cap)
             }
         }) else {
             return nil
         }
-        return try? JSONDecoder().decode(ThemeSpecDTO.self, from: data)
+        return try? JSONDecoder().decode(ThemeDraftDTO.self, from: data)
     }
 
     public func loadAbout() -> AboutInfoDTO? {
@@ -633,20 +695,45 @@ public final class F9ConfigBridge: ObservableObject {
     }
 
     public func beginLivePreviewSession() {
-        if let view = consoleView, savedFontName == nil {
+        if let view = consoleView, savedFontName == nil, !savedFontIsStale {
             savedFontName = view.renderer.fontName
             savedFontSize = view.renderer.fontSize
         }
     }
 
+    private func endLivePreviewSession() {
+        savedFontName = nil
+        savedFontSize = nil
+        savedFontIsStale = false
+    }
+
+    /// Passes the macOS appearance on to Rust, now and whenever it changes.
+    public func followSystemAppearance() {
+        syncSystemAppearance()
+        appearanceObservation = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in
+            // Rust refuses a change that arrives while it is calling the host.
+            DispatchQueue.main.async { self?.syncSystemAppearance() }
+        }
+    }
+
+    private func syncSystemAppearance() {
+        guard let runtime = runtime,
+              f9_runtime_set_dark_appearance(runtime, NSApplication.shared.isDarkAppearance) else { return }
+        if savedFontName != nil {
+            endLivePreviewSession()
+            savedFontIsStale = true
+        }
+        consoleView?.syncThemeAssets(keepingZoom: true)
+    }
+
     @discardableResult
-    public func previewTheme(_ spec: ThemeSpecDTO) -> Bool {
+    public func previewTheme(_ spec: ThemeSpecDTO, for slot: ThemeSlotDTO = .always) -> Bool {
         guard let runtime = runtime else { return false }
         beginLivePreviewSession()
         guard let encoded = try? JSONEncoder().encode(spec) else { return false }
         let ok = encoded.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self).baseAddress
-            return f9_runtime_preview_theme_json(runtime, bytes, encoded.count)
+            return f9_runtime_preview_theme_json(runtime, slot.code, bytes, encoded.count)
         }
         if ok, let view = consoleView {
             view.syncThemeAssets()
@@ -671,33 +758,28 @@ public final class F9ConfigBridge: ObservableObject {
             }
             view.needsDisplay = true
         }
-        savedFontName = nil
-        savedFontSize = nil
+        endLivePreviewSession()
         reload()
         return ok
     }
 
+    /// Writes a user theme and previews it; `commitSettings` with its name activates it.
     @discardableResult
-    public func saveUserTheme(_ spec: ThemeSpecDTO, sourceThemeName: String?) -> Bool {
+    public func saveUserTheme(_ spec: ThemeSpecDTO, for slot: ThemeSlotDTO = .always, sourceThemeName: String?) -> Bool {
         guard let runtime = runtime else { return false }
         guard let encoded = try? JSONEncoder().encode(spec) else { return false }
         let ok: Bool = encoded.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self).baseAddress
             if let src = sourceThemeName {
                 return src.withCString { cSrc in
-                    f9_runtime_save_theme_json(runtime, bytes, encoded.count, cSrc)
+                    f9_runtime_save_theme_json(runtime, slot.code, bytes, encoded.count, cSrc)
                 }
             } else {
-                return f9_runtime_save_theme_json(runtime, bytes, encoded.count, nil)
+                return f9_runtime_save_theme_json(runtime, slot.code, bytes, encoded.count, nil)
             }
         }
         if ok {
-            savedFontName = nil
-            savedFontSize = nil
-            if let view = consoleView {
-                view.syncThemeAssets()
-                view.needsDisplay = true
-            }
+            consoleView?.syncThemeAssets()
             reload()
             statusMessage = "Saved theme '\(spec.manifest.name)'"
         }
@@ -713,8 +795,7 @@ public final class F9ConfigBridge: ObservableObject {
             return f9_runtime_commit_settings_json(runtime, bytes, encoded.count)
         }
         if ok {
-            savedFontName = nil
-            savedFontSize = nil
+            endLivePreviewSession()
             if let view = consoleView {
                 view.syncThemeAssets()
                 view.needsDisplay = true

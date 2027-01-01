@@ -5,11 +5,12 @@ use std::ops::Range;
 
 use f9_contracts::{CellGrid, InputEvent, KeyCode, RgbColor, SyntaxRole, SyntaxSpan};
 
-use crate::buffer::{Rect, char_display_width, fill_rect, put_str_clipped};
-use crate::chrome::{ChromePainter, blend};
+use crate::buffer::{Rect, char_display_width, fill_rect, put_str_clipped, str_display_width};
+use crate::chrome::{ChromePainter, ColorPair, readable};
 use crate::doc_view::SyntaxPalette;
 use crate::keybar::{FUNCTION_KEYS, KeybarLayer};
 use crate::navigation::ListNavigation;
+use crate::overlays::end_of;
 
 /// Visual highlight tone for one side-by-side diff row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,19 +296,22 @@ impl DiffViewState {
                 palette.panel_title_selected.bg,
                 0,
             );
-            let status = format!(
-                " Diff: {}{}  <->  {}{}   ({} hunk(s), active #{})",
-                self.left_title,
-                if self.left_modified { " *" } else { "" },
-                self.right_title,
-                if self.right_modified { " *" } else { "" },
-                self.hunk_count,
-                if self.hunk_count == 0 {
-                    0
-                } else {
-                    self.current_hunk + 1
-                }
-            );
+            let hunks = match self.hunk_count {
+                0 => "no changes".to_owned(),
+                count => format!("change {} of {count}", self.current_hunk + 1),
+            };
+            let mark = |modified: bool| if modified { " *" } else { "" };
+            let (left_mark, right_mark) = (mark(self.left_modified), mark(self.right_modified));
+            let fixed = format!(" Diff: {left_mark}  ↔  {right_mark}   ({hunks}) ");
+            let room = bounds.width.saturating_sub(str_display_width(&fixed));
+            let left_width = str_display_width(&self.left_title);
+            let right_width = str_display_width(&self.right_title);
+            // The shorter title leaves the rest of the room to the longer one.
+            let left_room = (room / 2).max(room.saturating_sub(right_width));
+            let left = end_of(&self.left_title, usize::from(left_room));
+            let right_room = room.saturating_sub(left_width.min(left_room));
+            let right = end_of(&self.right_title, usize::from(right_room));
+            let status = format!(" Diff: {left}{left_mark}  ↔  {right}{right_mark}   ({hunks})");
             put_str_clipped(
                 grid,
                 hdr,
@@ -337,20 +341,11 @@ impl DiffViewState {
             0,
         );
 
+        let divider = ColorPair::new(palette.panel_box.fg, text.bg);
+        painter.draw_divider(grid, mid, body_y, body_h, divider);
         for row_off in 0..body_h {
             let idx = self.scroll_top + usize::from(row_off);
             let y = body_y + row_off;
-            put_str_clipped(
-                grid,
-                Rect::new(mid, y, 1, 1),
-                mid,
-                y,
-                "│",
-                palette.panel_box.fg,
-                text.bg,
-                0,
-            );
-
             let Some(row) = self.rows.get(idx) else {
                 continue;
             };
@@ -413,25 +408,6 @@ struct DiffLine<'a> {
     changed_bg: RgbColor,
 }
 
-/// Moves `color` toward black or white until it can be read on `bg`.
-fn readable(color: RgbColor, bg: RgbColor) -> RgbColor {
-    let enough = |candidate: RgbColor| candidate.contrast(bg) >= 4.5;
-    if enough(color) {
-        return color;
-    }
-    let white = RgbColor::rgb(255, 255, 255);
-    let black = RgbColor::rgb(0, 0, 0);
-    let target = if white.contrast(bg) >= black.contrast(bg) {
-        white
-    } else {
-        black
-    };
-    (1..8)
-        .map(|step| blend(color, target, step * 32))
-        .find(|candidate| enough(*candidate))
-        .unwrap_or(target)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,6 +447,10 @@ mod tests {
         assert!(text.contains("left.rs") && text.contains("old_val") && text.contains("new_val"));
         let cell = |col: usize| grid.cells()[2 * 80 + col];
         let bg = |col: usize| cell(col).bg;
+        assert_eq!(
+            cell(40).codepoint,
+            f9_contracts::CustomGlyph::InnerVert as u32
+        );
         let right = 40 + 1 + 5;
         assert_eq!(bg(right + 4), palette.diff.changed_inline);
         assert_eq!(bg(right + 7), palette.diff.changed);

@@ -87,11 +87,32 @@ pub const PANEL_CONSOLE_LINES: std::ops::RangeInclusive<u8> = 1..=10;
 /// Default theme name applied when user configuration is empty or omitted.
 pub const DEFAULT_THEME_NAME: &str = "F9 Classic";
 
+/// Default of [`InterfaceSettings::dark_theme`].
+pub const DEFAULT_DARK_THEME_NAME: &str = "F9 Gold";
+
+/// When a chosen theme is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeSlot {
+    /// In both macOS appearances, while the theme does not follow them.
+    Always,
+    Light,
+    Dark,
+}
+
+impl ThemeSlot {
+    pub const ALL: [Self; 3] = [Self::Always, Self::Light, Self::Dark];
+}
+
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InterfaceSettings {
     pub theme: String,
+    /// Whether `light_theme` and `dark_theme` replace `theme`, by the macOS appearance.
+    pub theme_follows_system: bool,
+    pub light_theme: String,
+    pub dark_theme: String,
     pub show_key_bar: bool,
     pub show_menu_bar: bool,
     /// Console rows below the panels, the command line included; see [`PANEL_CONSOLE_LINES`].
@@ -107,6 +128,9 @@ impl Default for InterfaceSettings {
     fn default() -> Self {
         Self {
             theme: DEFAULT_THEME_NAME.to_owned(),
+            theme_follows_system: false,
+            light_theme: DEFAULT_THEME_NAME.to_owned(),
+            dark_theme: DEFAULT_DARK_THEME_NAME.to_owned(),
             show_key_bar: true,
             show_menu_bar: false,
             panel_console_lines: 3,
@@ -193,6 +217,59 @@ pub struct AppSettings {
     pub copy: CopySettings,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_theme: Option<ActiveThemeSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_light_theme: Option<ActiveThemeSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_dark_theme: Option<ActiveThemeSnapshot>,
+}
+
+impl AppSettings {
+    /// The slot in use while macOS shows its dark or light appearance.
+    #[must_use]
+    pub const fn theme_slot(&self, dark: bool) -> ThemeSlot {
+        match (self.interface.theme_follows_system, dark) {
+            (false, _) => ThemeSlot::Always,
+            (true, false) => ThemeSlot::Light,
+            (true, true) => ThemeSlot::Dark,
+        }
+    }
+
+    #[must_use]
+    pub fn theme_name(&self, slot: ThemeSlot) -> &str {
+        match slot {
+            ThemeSlot::Always => &self.interface.theme,
+            ThemeSlot::Light => &self.interface.light_theme,
+            ThemeSlot::Dark => &self.interface.dark_theme,
+        }
+    }
+
+    pub const fn theme_name_mut(&mut self, slot: ThemeSlot) -> &mut String {
+        match slot {
+            ThemeSlot::Always => &mut self.interface.theme,
+            ThemeSlot::Light => &mut self.interface.light_theme,
+            ThemeSlot::Dark => &mut self.interface.dark_theme,
+        }
+    }
+
+    #[must_use]
+    pub const fn theme_snapshot(&self, slot: ThemeSlot) -> Option<&ActiveThemeSnapshot> {
+        match slot {
+            ThemeSlot::Always => self.active_theme.as_ref(),
+            ThemeSlot::Light => self.active_light_theme.as_ref(),
+            ThemeSlot::Dark => self.active_dark_theme.as_ref(),
+        }
+    }
+
+    pub const fn theme_snapshot_mut(
+        &mut self,
+        slot: ThemeSlot,
+    ) -> &mut Option<ActiveThemeSnapshot> {
+        match slot {
+            ThemeSlot::Always => &mut self.active_theme,
+            ThemeSlot::Light => &mut self.active_light_theme,
+            ThemeSlot::Dark => &mut self.active_dark_theme,
+        }
+    }
 }
 
 impl Default for AppSettings {
@@ -207,6 +284,8 @@ impl Default for AppSettings {
             terminal: TerminalSettings::default(),
             copy: CopySettings::default(),
             active_theme: None,
+            active_light_theme: None,
+            active_dark_theme: None,
         }
     }
 }

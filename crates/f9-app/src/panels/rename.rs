@@ -401,8 +401,8 @@ impl Panels {
                 count => format!(", {count} skipped"),
             };
             cx.shell.set_status(format!(
-                "Rename: completed ({} item(s){skipped})",
-                report.renamed.len()
+                "Rename: completed ({}{skipped})",
+                count_of(report.renamed.len(), "item")
             ));
         }
         if !report.denied.is_empty() {

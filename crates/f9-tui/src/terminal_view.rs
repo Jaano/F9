@@ -2,7 +2,7 @@
 //! strict PUA isolation, Command-vs-Control modifier separation, paste safety guards,
 //! and `F12` Screens switching.
 
-use f9_contracts::{CellGrid, CustomGlyph, InputEvent, KeyCode, Modifiers, TextCell};
+use f9_contracts::{CellGrid, CustomGlyph, InputEvent, KeyCode, Modifiers, TextCell, count_of};
 
 use crate::keybar::KeybarLayer;
 
@@ -234,7 +234,8 @@ impl TerminalViewState {
         if let Some(pending) = &self.pending_paste {
             let line_count = pending.lines().count().max(1);
             let msg = format!(
-                " Paste Guard: {line_count} line(s) contain newlines/control chars. [Y/Enter] Paste  [N/Esc] Cancel "
+                " Paste Guard: {} with newlines or control characters. [Y/Enter] Paste  [N/Esc] Cancel ",
+                count_of(line_count, "line")
             );
             let fg = f9_contracts::RgbColor::rgb(0xFF, 0xFF, 0xFF);
             let bg = f9_contracts::RgbColor::rgb(0x99, 0x22, 0x22);

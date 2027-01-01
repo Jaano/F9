@@ -104,6 +104,58 @@ impl PanelFunction {
         };
         Some(binding)
     }
+
+    /// The function of a key over a process list, where file actions have no meaning.
+    pub(crate) fn process_binding(layer: KeybarLayer, key: u8) -> Option<(&'static str, Self)> {
+        let command = |label, id| Some((label, Self::Command(CommandId(id))));
+        match (layer, key) {
+            (KeybarLayer::Normal, 8) => command("Kill", "panel.delete"),
+            (KeybarLayer::Control, 3) => command("Name", "panel.sort_name"),
+            (KeybarLayer::Control, 6) => command("Memory", "panel.sort_size"),
+            (KeybarLayer::Normal, 4..=7)
+            | (KeybarLayer::Shift, 1..=6 | 11)
+            | (KeybarLayer::Control, 4..=11)
+            | (KeybarLayer::Option, 3 | 4 | 6)
+            | (KeybarLayer::ControlShift, _) => None,
+            _ => Self::binding(layer, key),
+        }
+    }
+}
+
+/// The form of a key bar label for a slot too narrow for the whole of it.
+pub(crate) fn short_label(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "Palette" => "Cmds",
+        "RenMov" => "Move",
+        "Delete" => "Del",
+        "Screen" => "Scrn",
+        "Search" => "Find",
+        "Replace" => "Repl",
+        "Spaces" => "Spcs",
+        "Charset" => "Chars",
+        "Extens" => "Ext",
+        "Unsort" => "None",
+        "Creatn" => "Creat",
+        "Access" => "Accs",
+        "Sel Up" => "SelUp",
+        "Left Loc" => "LLoc",
+        "Right Loc" => "RLoc",
+        "Cmd Hist" => "CmdH",
+        "View Hist" => "ViewH",
+        "Fold Hist" => "FoldH",
+        "Archive" => "Arch",
+        "Extract" => "Extr",
+        "Arc Cmd" => "ArcC",
+        "New File" => "New",
+        "Rename" => "Ren",
+        "Raw View" => "RawV",
+        "Raw Edit" => "RawE",
+        "Maximize" => "Max",
+        "Memory" => "Mem",
+        "Output" => "Out",
+        "Edit Out" => "EdOut",
+        _ => return None,
+    })
 }
 
 pub(crate) fn keybar_slot(cols: u16, index: usize) -> (u16, u16) {

@@ -15,7 +15,7 @@ use f9_contracts::{
 };
 
 use crate::buffer::{Rect, char_display_width, fill_rect, put_str_clipped};
-use crate::chrome::{ChromePainter, ColorPair, DocumentColors};
+use crate::chrome::{ChromePainter, ColorPair, DiffColors, DocumentColors, readable};
 use crate::keybar::{FUNCTION_KEYS, KeybarLayer};
 use crate::overlays::end_of;
 use crate::widgets::{char_to_byte_index, next_word_boundary, prev_word_boundary};
@@ -1397,9 +1397,8 @@ impl DocumentViewState {
     fn render_title(&self, grid: &mut CellGrid, bounds: Rect, colors: DocumentColors, rows: usize) {
         let title_rect = Rect::new(bounds.x, bounds.y, bounds.width, 1);
         fill_rect(grid, title_rect, ' ', colors.status.fg, colors.status.bg, 0);
-        let indent = u16::from(self.mode != DocumentMode::Editor);
         let (state, mut extras, fields) = self.title_fields(rows);
-        let width = usize::from(bounds.width.saturating_sub(indent + 2));
+        let width = usize::from(bounds.width.saturating_sub(3));
         let left_width = self.title.chars().count() + state.chars().count();
         let joined = |extras: &[String]| {
             extras
@@ -1430,7 +1429,7 @@ impl DocumentViewState {
                 0,
             );
         };
-        put(bounds.x + indent, &left);
+        put(bounds.x + 1, &left);
         let right_width = u16::try_from(right_width).unwrap_or(0);
         put(bounds.right().saturating_sub(right_width + 2), &right);
     }
@@ -1707,11 +1706,12 @@ impl DocumentViewState {
             // Git Gutter column
             if display_row >= top && self.show_git_gutter {
                 if let Some(mark) = self.gutter_marks.iter().find(|m| m.line == line_idx) {
-                    let (ch, fg) = match mark.kind {
-                        GutterKind::Added => ("+", RgbColor::rgb(0x55, 0xFF, 0x55)),
-                        GutterKind::Modified => ("~", RgbColor::rgb(0xFF, 0xFF, 0x55)),
-                        GutterKind::DeletedAbove => ("▾", RgbColor::rgb(0xFF, 0x55, 0x55)),
+                    let (ch, hue) = match mark.kind {
+                        GutterKind::Added => ("+", DiffColors::ADDED),
+                        GutterKind::Modified => ("~", DiffColors::CHANGED),
+                        GutterKind::DeletedAbove => ("▾", DiffColors::REMOVED),
                     };
+                    let fg = readable(hue, bg);
                     put_str_clipped(grid, Rect::new(rect.x, y, 1, 1), rect.x, y, ch, fg, bg, 0);
                 }
             }
@@ -2089,7 +2089,7 @@ mod tests {
         editor.render_fullscreen(&mut grid, wide, &painter);
         let title = |grid: &CellGrid, width| extract_plain_text(grid, Rect::new(0, 0, width, 1));
         let shown = title(&grid, 70);
-        assert!(shown.starts_with("README.md "), "{shown}");
+        assert!(shown.starts_with(" README.md "), "{shown}");
         assert!(
             shown.contains("LF   Tabs: 4   UTF-8   Ln 7/31   Col 1   19%"),
             "{shown}"

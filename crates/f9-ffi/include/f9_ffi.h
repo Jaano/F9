@@ -24,6 +24,12 @@ extern "C" {
 #define F9_CELL_FLAG_INPUT_CURSOR      (1u << 11)
 /* Block caret: colors are already swapped, so draw no underline. */
 #define F9_CELL_FLAG_INPUT_CURSOR_BLOCK (1u << 12)
+#define F9_CELL_FLAG_KEYCAP            (1u << 13)
+#define F9_CELL_FLAG_F9_BEAD           (1u << 14)
+
+#define F9_THEME_SLOT_ALWAYS 0u
+#define F9_THEME_SLOT_LIGHT  1u
+#define F9_THEME_SLOT_DARK   2u
 
 /* Modifier bitmask for key/mouse FFI */
 #define F9_MOD_SHIFT         (1u << 0)
@@ -111,6 +117,8 @@ F9GridView f9_runtime_grid_view(const F9Runtime *runtime);
 size_t f9_runtime_module_count(const F9Runtime *runtime);
 
 bool f9_runtime_set_theme(F9Runtime *runtime, const char *theme_name_utf8);
+/* Call at startup and when the macOS appearance changes. Returns whether the theme changed. */
+bool f9_runtime_set_dark_appearance(F9Runtime *runtime, bool dark);
 bool f9_runtime_send_key(F9Runtime *runtime, uint32_t key_kind, uint32_t codepoint, uint8_t modifiers);
 bool f9_runtime_send_text(F9Runtime *runtime, const uint8_t *utf8_ptr, size_t utf8_len);
 void f9_runtime_set_ime_preedit(F9Runtime *runtime, const uint8_t *utf8_ptr, size_t utf8_len);
@@ -256,16 +264,19 @@ size_t f9_netfs_ssh_resolve_json(
     uint8_t *out_buf,
     size_t out_cap
 );
+/* The theme functions take the F9_THEME_SLOT_* the theme is for. */
 size_t f9_runtime_load_theme_json(
     const F9Runtime *runtime,
+    uint32_t slot,
     const char *theme_name_utf8,
     uint8_t *out_buf,
     size_t out_cap
 );
-bool f9_runtime_preview_theme_json(F9Runtime *runtime, const uint8_t *json_utf8, size_t json_len);
+bool f9_runtime_preview_theme_json(F9Runtime *runtime, uint32_t slot, const uint8_t *json_utf8, size_t json_len);
 bool f9_runtime_revert_theme_preview(F9Runtime *runtime);
 bool f9_runtime_save_theme_json(
     F9Runtime *runtime,
+    uint32_t slot,
     const uint8_t *json_utf8,
     size_t json_len,
     const char *source_theme_name_utf8

@@ -1,6 +1,6 @@
 //! The Batch Rename dialog and its two-column preview table.
 
-use f9_contracts::{CellGrid, InputEvent, KeyCode};
+use f9_contracts::{CellGrid, CustomGlyph, InputEvent, KeyCode};
 
 use crate::buffer::{Rect, fill_rect, put_str_clipped};
 use crate::chrome::ChromePainter;
@@ -144,16 +144,25 @@ impl PreviewTable {
         }
         line(grid, rect.x, rect.y + 1, left, "Current name", base);
         line(grid, right_x, rect.y + 1, right, "New name", base);
-        let rule = "─".repeat(usize::from(rect.width));
-        line(grid, rect.x, rect.y + 2, rect.width, &rule, base);
-        line(grid, rect.x + left + 1, rect.y + 2, 1, "┼", base);
-        line(grid, rect.x + left + 1, rect.y + 1, 1, "│", base);
+        let divider_x = rect.x + left + 1;
+        for x in rect.x..rect.right() {
+            let (glyph, use_pua) = if x == divider_x {
+                (CustomGlyph::InnerCross, true)
+            } else {
+                (
+                    CustomGlyph::InnerHoriz,
+                    palette.chrome.procedural_box_drawing,
+                )
+            };
+            painter.put_chrome_glyph(grid, x, rect.y + 2, glyph, base, 0, use_pua);
+        }
+        painter.draw_divider(grid, divider_x, rect.y + 1, 1, base);
 
         let visible = Self::visible(rect);
         for (offset, y) in (rect.y + HEADING_ROWS..rect.bottom()).enumerate() {
             let at = self.scroll_top + offset;
             let Some(row) = self.rows.get(at) else {
-                line(grid, rect.x + left + 1, y, 1, "│", base);
+                painter.draw_divider(grid, divider_x, y, 1, base);
                 continue;
             };
             let selected = focused && at == self.selected;
@@ -174,7 +183,7 @@ impl PreviewTable {
                 0,
             );
             line(grid, rect.x, y, left, &row.current, colors);
-            line(grid, rect.x + left + 1, y, 1, "│", colors);
+            painter.draw_divider(grid, divider_x, y, 1, colors);
             let badge = if note.is_empty() {
                 String::new()
             } else {

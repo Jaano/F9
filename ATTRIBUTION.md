@@ -1,14 +1,10 @@
 # Attribution
 
-F9 is licensed under [GPL-3.0-or-later](LICENSE). This file records the origin of its assets and the third-party work that needs a specific credit. [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) lists every bundled library with its license text.
+F9 is licensed under [GPL-3.0-or-later](LICENSE). Unless this file or [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) says otherwise, its code and assets are original work by @Jaano under that license.
 
-## Assets
+F9 follows the tradition of two-panel file managers that began with Norton Commander. The design ideas are shared; the implementation is F9's own.
 
-| Asset | Author | License |
-| --- | --- | --- |
-| App icon: `artwork/f9.svg`, `artwork/f9.icns` | @Jaano | GPL-3.0-or-later |
-
-F9 bundles no fonts. It uses fonts installed on the Mac and Apple's SF Symbols through the system API.
+This file records the third-party work that needs a credit. `THIRD_PARTY_LICENSES.txt` lists every bundled library with its license text.
 
 ## Syntax grammars
 

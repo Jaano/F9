@@ -49,7 +49,8 @@ private func renderToPng(
     grid: F9GridView,
     scale: Int,
     outPath: String,
-    quickEdit: QuickEditSelection? = nil
+    quickEdit: QuickEditSelection? = nil,
+    pointer: (col: Int, row: Int)? = nil
 ) -> Bool {
     let ptSize = renderer.pixelSize(cols: Int(grid.cols), rows: Int(grid.rows))
     let pxW = Int(ptSize.width) * scale
@@ -67,7 +68,7 @@ private func renderToPng(
     }
     ctx.translateBy(x: 0, y: CGFloat(pxH))
     ctx.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
-    renderer.render(grid: grid, into: ctx, quickEdit: quickEdit)
+    renderer.render(grid: grid, into: ctx, quickEdit: quickEdit, pointer: pointer)
     guard let image = ctx.makeImage() else { return false }
     let url = URL(fileURLWithPath: outPath)
     guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
@@ -165,6 +166,10 @@ private func runPanelSelfTests(dumpDir: String?) -> Int32 {
         return 1
     }
     defer { f9_runtime_destroy(runtime) }
+    guard "F9 Classic".withCString({ f9_runtime_set_theme(runtime, $0) }) else {
+        fputs("FAIL: could not choose the F9 Classic theme\n", stderr)
+        return 1
+    }
 
     let view = F9ConsoleView(runtime: runtime, cols: Int(cols), rows: Int(rows))
 
@@ -191,13 +196,13 @@ private func runPanelSelfTests(dumpDir: String?) -> Int32 {
         return 1
     }
     view.flagsChanged(with: controlUp)
-    guard view.extractQuickEditText(keybar).contains("Palette") else {
+    guard view.extractQuickEditText(keybar).contains("Cmds") else {
         fputs("FAIL: Ctrl release did not restore the normal layer\n", stderr)
         return 1
     }
     view.flagsChanged(with: controlDown)
     view.resetInputStateOnFocusLoss()
-    guard view.extractQuickEditText(keybar).contains("Palette") else {
+    guard view.extractQuickEditText(keybar).contains("Cmds") else {
         fputs("FAIL: focus loss did not restore the normal layer\n", stderr)
         return 1
     }
@@ -499,7 +504,7 @@ private func runPanelSelfTests(dumpDir: String?) -> Int32 {
     let hiddenKeybarRow = view.extractQuickEditText(QuickEditSelection(
         anchorCol: 0, anchorRow: Int(rows) - 1, currentCol: Int(cols) - 1, currentRow: Int(rows) - 1, blockMode: false
     ))
-    guard !hiddenKeybarRow.contains("Palette") else {
+    guard !hiddenKeybarRow.contains("Cmds") else {
         fputs("FAIL: Ctrl+B did not hide bottom keybar\n", stderr)
         return 1
     }
@@ -1022,18 +1027,21 @@ private func runArchiveAndTaskSelfTests(dumpDir: String?) -> Int32 {
 
 @MainActor
 private func renderSwiftUIViewToPng<V: View>(_ view: V, width: CGFloat, height: CGFloat, outPath: String) -> Bool {
-    let sized = view
-        .frame(width: width, height: height)
-        .background(Color(nsColor: .windowBackgroundColor))
-    let renderer = ImageRenderer(content: sized)
-    renderer.scale = 2.0
-    guard let cgImage = renderer.cgImage else { return false }
-    let url = URL(fileURLWithPath: outPath)
-    guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-        return false
-    }
-    CGImageDestinationAddImage(dest, cgImage, nil)
-    return CGImageDestinationFinalize(dest)
+    // `ImageRenderer` leaves out AppKit-backed controls, so the view goes into a hidden window.
+    let hosting = NSHostingView(rootView: view.frame(width: width, height: height))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.contentView = hosting
+    hosting.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return false }
+    hosting.cacheDisplay(in: hosting.bounds, to: rep)
+    return (try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: outPath))) != nil
 }
 
 /// Runs SwiftUI Config UI + Rust `ConfigStore` & Live Theme Preview/Revert self-tests.
@@ -1150,7 +1158,7 @@ private func runConfigSelfTests(dumpDir: String?) -> Int32 {
     }
     let savedThemeFile = (cfgRoot as NSString).appendingPathComponent("themes/SwiftUI Custom.toml")
     guard fm.fileExists(atPath: savedThemeFile),
-          let reloadedTheme = bridge.loadTheme(name: "SwiftUI Custom"),
+          let reloadedTheme = bridge.loadTheme(name: "SwiftUI Custom")?.theme,
           reloadedTheme.highlights.rules.first?.isDefaultRule == true,
           let customRule = reloadedTheme.highlights.rules.last,
           customRule.name == "Custom BG & Inherit",
@@ -1168,6 +1176,8 @@ private func runConfigSelfTests(dumpDir: String?) -> Int32 {
     // 3. Round-trip Settings, Sites (Keychain ref only), Associations, and UserMenu via Rust ConfigStore
     var editedSettings = bridge.snapshot!.settings
     editedSettings.system.history_limit = 768
+    editedSettings.interface.theme = "SwiftUI Custom"
+    editedSettings.interface.dark_theme = "Remodernized Dark"
     editedSettings.interface.blink_input_cursor = false
     editedSettings.interface.input_cursor_shape = .block
     editedSettings.panels.show_panel_scrollbar = true
@@ -1231,6 +1241,9 @@ private func runConfigSelfTests(dumpDir: String?) -> Int32 {
           snap2.settings.viewer == ViewerSettingsDTO(line_numbers: true, scrollbar: false),
           snap2.settings.terminal.scrollback_lines == 20_000,
           snap2.settings.interface.theme == "SwiftUI Custom",
+          !snap2.settings.interface.theme_follows_system,
+          snap2.settings.interface.light_theme == "F9 Classic",
+          snap2.settings.interface.dark_theme == "Remodernized Dark",
           snap2.sites.sites.count == 1,
           snap2.associations.rules.count == 1,
           snap2.user_menu.items.count == 1 else {
@@ -1239,7 +1252,26 @@ private func runConfigSelfTests(dumpDir: String?) -> Int32 {
     }
     print("PASS: All Config UI tabs (System/Panels/Interface/Editor/Viewer/Terminal/Associations/Sites/UserMenu/Themes) round-tripped through Rust ConfigStore")
 
-    // 4. Render SwiftUI About & Settings windows offscreen for visual inspection
+    // 4. The theme follows the macOS appearance once switched on
+    var followingSettings = snap2.settings
+    followingSettings.interface.theme_follows_system = true
+    let themeShown = { (appearance: NSAppearance.Name) -> String? in
+        NSApplication.shared.appearance = NSAppearance(named: appearance)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        bridge2.reload(includeThemes: true)
+        return bridge2.snapshot?.active_theme.manifest.name
+    }
+    defer { NSApplication.shared.appearance = nil }
+    bridge2.followSystemAppearance()
+    guard themeShown(.darkAqua) == "SwiftUI Custom", themeShown(.aqua) == "SwiftUI Custom",
+          bridge2.commitSettings(followingSettings), themeShown(.aqua) == "F9 Classic",
+          themeShown(.darkAqua) == "Remodernized Dark", bridge2.snapshot?.theme_slot == .dark else {
+        fputs("FAIL: Theme did not follow the macOS appearance\n", stderr)
+        return 1
+    }
+    print("PASS: Theme follows the macOS light and dark appearance")
+
+    // 5. Render SwiftUI About & Settings windows offscreen for visual inspection
     if let dir = dumpDir, let about = bridge2.loadAbout() {
         _ = renderSwiftUIViewToPng(
             F9AboutView(about: about, onClose: {}),
@@ -1340,6 +1372,30 @@ private func runVisualAudit(dumpDir: String?) -> Int32 {
         _ = f9_runtime_send_key(runtime, F9_KEY_FUNCTION, 9, 0)
         if let dir = dumpDir {
             guard renderToPng(renderer: view.renderer, grid: f9_runtime_grid_view(runtime), scale: 2, outPath: "\(dir)/audit-\(slug)-menu-2x.png") else {
+                return 1
+            }
+        }
+        _ = f9_runtime_send_key(runtime, F9_KEY_ESCAPE, 0, 0)
+
+        _ = f9_runtime_send_key(runtime, F9_KEY_FUNCTION, 12, UInt8(F9_MOD_OPTION))
+        let history = f9_runtime_grid_view(runtime)
+        let beads = (0..<history.len).filter {
+            history.cells[$0].flags & UInt16(F9_CELL_FLAG_F9_BEAD) != 0
+        }.map { (col: $0 % Int(cols), row: $0 / Int(cols)) }
+        guard beads.isEmpty == (slug == "nu8") else {
+            fputs("FAIL: \(themeName) draws the wrong buttons in the Folder History frame\n", stderr)
+            return 1
+        }
+        if let first = beads.first {
+            for (cell, redraws) in [((0, 0), false), (first, true), (first, false), (nil, true)] as [((col: Int, row: Int)?, Bool)] {
+                guard view.movePointer(to: cell) == redraws else {
+                    fputs("FAIL: the pointer at \(String(describing: cell)) redraws: \(!redraws)\n", stderr)
+                    return 1
+                }
+            }
+        }
+        if let dir = dumpDir {
+            guard renderToPng(renderer: view.renderer, grid: history, scale: 2, outPath: "\(dir)/audit-\(slug)-history-2x.png", pointer: beads.first) else {
                 return 1
             }
         }

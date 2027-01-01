@@ -10,6 +10,8 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 
+use f9_contracts::count_of;
+
 pub use mask::{NewMask, SourcePattern};
 pub use run::{RenameFailure, RenameReport, RenameStep, run_rename};
 
@@ -178,7 +180,7 @@ impl RenamePlan {
         });
         if let Some(why) = invalid {
             let count = self.count(|row| matches!(row.status, RowStatus::Invalid(_)));
-            return Some(format!("{count} invalid new name(s): {why}"));
+            return Some(format!("{}: {why}", count_of(count, "invalid new name")));
         }
         let unmatched = self.count(|row| row.status == RowStatus::Unmatched);
         if unmatched > 0 && unmatched == self.rows.len() {
@@ -187,11 +189,16 @@ impl RenamePlan {
         if let Some(row) = self.rows.iter().find(|row| row.is_collision()) {
             let count = self.count(RenameRow::is_collision);
             return Some(format!(
-                "Collision: {count} item(s), first {} - Rename will ask what to do",
+                "Collision: {}, first {} – Rename will ask what to do",
+                count_of(count, "item"),
                 row.proposed
             ));
         }
-        (unmatched > 0).then(|| format!("{unmatched} unmatched item(s) keep their names"))
+        match unmatched {
+            0 => None,
+            1 => Some("1 unmatched item keeps its name".to_owned()),
+            _ => Some(format!("{unmatched} unmatched items keep their names")),
+        }
     }
 
     #[must_use]

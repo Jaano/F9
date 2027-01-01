@@ -96,6 +96,51 @@ pub fn str_display_width(text: &str) -> u16 {
     total
 }
 
+/// The longest run of `chars` that fits `width` cells.
+fn fitting(chars: impl Iterator<Item = char>, width: u16) -> Vec<char> {
+    let mut used = 0_u16;
+    chars
+        .take_while(|&ch| {
+            used = used.saturating_add(char_display_width(ch));
+            used <= width
+        })
+        .collect()
+}
+
+/// `text` cut at the end with `…` when it does not fit `width` cells. Use it for prose and
+/// commands.
+#[must_use]
+pub fn shorten_end(text: &str, width: u16) -> String {
+    if str_display_width(text) <= width {
+        return text.to_owned();
+    }
+    let Some(room) = width.checked_sub(1) else {
+        return String::new();
+    };
+    let mut kept = fitting(text.chars(), room);
+    kept.push('…');
+    kept.into_iter().collect()
+}
+
+/// `text` with `…` in place of its middle when it does not fit `width` cells. Use it for names,
+/// whose extension or number is at the end. Too few cells for both ends keep only the start.
+#[must_use]
+pub fn shorten_middle(text: &str, width: u16) -> String {
+    if str_display_width(text) <= width {
+        return text.to_owned();
+    }
+    if width < 12 {
+        return shorten_end(text, width);
+    }
+    let room = width - 1;
+    let tail = fitting(text.chars().rev(), room / 3);
+    let tail_width: u16 = tail.iter().map(|&ch| char_display_width(ch)).sum();
+    let mut kept = fitting(text.chars(), room - tail_width);
+    kept.push('…');
+    kept.extend(tail.into_iter().rev());
+    kept.into_iter().collect()
+}
+
 const fn is_zero_width(cp: u32) -> bool {
     matches!(
         cp,
@@ -500,6 +545,31 @@ mod tests {
         assert_eq!(grid.cells()[1].codepoint, '漢' as u32);
         assert_ne!(grid.cells()[2].flags & cell_flags::WIDE_CONTINUATION, 0);
         assert_eq!(grid.cells()[3].codepoint, 'B' as u32);
+
+        let mut split = grid.clone();
+        fill_rect(&mut split, Rect::new(2, 0, 4, 1), '#', fg, bg, 0);
+        assert_eq!(extract_plain_text(&split, Rect::new(0, 0, 4, 1)), "A ##");
+        let mut split = grid.clone();
+        fill_rect(&mut split, Rect::new(0, 0, 2, 1), '#', fg, bg, 0);
+        assert_eq!(split.cells()[2].flags & cell_flags::WIDE_CONTINUATION, 0);
+        let mut lit = grid.cells()[1];
+        lit.bg = fg;
+        grid.set(1, 0, lit);
+        assert_ne!(grid.cells()[2].flags & cell_flags::WIDE_CONTINUATION, 0);
+        lit.bg = bg;
+        grid.set(1, 0, lit);
+
+        for (text, width, end, middle) in [
+            ("notes.txt", 9, "notes.txt", "notes.txt"),
+            ("A long name.tar.gz", 12, "A long name…", "A long n….gz"),
+            ("日本語フォルダ", 12, "日本語フォ…", "日本語フ…ダ"),
+            ("file001.txt", 8, "file001…", "file001…"),
+            ("abc", 1, "…", "…"),
+            ("abc", 0, "", ""),
+        ] {
+            assert_eq!(shorten_end(text, width), end);
+            assert_eq!(shorten_middle(text, width), middle);
+        }
 
         // PUA outer box top row translates cleanly to Unicode box-drawing characters.
         grid.set(

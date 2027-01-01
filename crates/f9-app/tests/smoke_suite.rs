@@ -85,7 +85,7 @@ fn smoke_0001_run_and_exit() {
     assert_eq!(rt.module_count(), 7);
     let snap = screen_text(&rt);
     assert!(snap.contains("Name"));
-    assert!(snap.contains("Palette"));
+    assert!(snap.contains("1Cmds"));
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn smoke_0004_vt_shell() {
             ..Modifiers::NONE
         },
     );
-    assert!(screen_text(&rt).contains("Palette"));
+    assert!(screen_text(&rt).contains("1Cmds"));
 }
 
 #[test]
@@ -680,9 +680,9 @@ fn smoke_batch_a_panel_commands_and_hooks() {
     let mut rt = sb.runtime();
     rt.set_config_root(sb.base.join("cfg"));
 
-    // 1. F7 Make Directory (nested)
+    // 1. F7 Make Folder (nested)
     send_key(&mut rt, KeyCode::Function(7));
-    assert!(screen_text(&rt).contains("Make Directory"));
+    assert!(screen_text(&rt).contains("Make Folder"));
     send_text(&mut rt, "nested/sub");
     send_key(&mut rt, KeyCode::Enter);
     assert!(sb.left.join("nested/sub").is_dir());
@@ -715,7 +715,9 @@ fn smoke_batch_a_panel_commands_and_hooks() {
             ..Modifiers::NONE
         },
     );
-    assert!(screen_text(&rt).contains("File Attributes"));
+    let screen = screen_text(&rt);
+    assert!(screen.contains("File Attributes"));
+    assert!(screen.contains("Octal") && !screen.contains("&Octal"));
     send_key(&mut rt, KeyCode::Escape);
 
     // 4. Alt+F1 Location menu
@@ -985,7 +987,7 @@ fn smoke_batch_b_doc_hex_history_and_archive_dialog() {
     // The shell runs it; the panels return when it finishes.
     step_until(&mut rt, |rt| {
         let snap = screen_text(rt);
-        snap.contains("Palette") && snap.contains("Name")
+        snap.contains("1Cmds") && snap.contains("Name")
     });
 
     // 5. Shift+F1 Create Archive dialog
@@ -1207,10 +1209,10 @@ fn smoke_eacces_sudo_elevation_and_session_reuse() {
         sock_path.exists()
     }));
 
-    // 1. Make left panel directory read-only (0555) and attempt F7 Make Directory -> EACCES
+    // 1. Make left panel directory read-only (0555) and attempt F7 Make Folder -> EACCES
     fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o555)).expect("chmod 0555");
     send_key(&mut rt, KeyCode::Function(7));
-    assert!(screen_text(&rt).contains("Make Directory"));
+    assert!(screen_text(&rt).contains("Make Folder"));
     send_text(&mut rt, "root_created/inner");
     send_key(&mut rt, KeyCode::Enter);
 

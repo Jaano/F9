@@ -11,11 +11,11 @@ use f9_contracts::{
 
 use crate::buffer::{
     DoubleBuffer, Rect, ScreenSelection, extract_plain_text, extract_selection_text, fill_rect,
-    str_display_width,
+    shorten_middle, str_display_width,
 };
 use crate::chrome::{CheckState, ChromePainter, ThemePalette};
 use crate::command_line::CommandLineState;
-use crate::dialog::{Dialog, DialogHost, DialogKind, DialogOutcome, DialogPayload};
+use crate::dialog::{CLOSE_LABEL, Dialog, DialogHost, DialogKind, DialogOutcome, DialogPayload};
 use crate::diff_view::{DiffViewAction, DiffViewState};
 use crate::doc_view::{DocumentMode, DocumentViewAction, DocumentViewState, SyntaxPalette};
 use crate::i18n::UiStrings;
@@ -620,12 +620,7 @@ impl TuiShell {
                 Some("Shift+F12"),
                 "panel.sort_selected",
             ),
-            (
-                "Directories first",
-                panel.dirs_first,
-                None,
-                "panel.sort_dirs",
-            ),
+            ("Folders first", panel.dirs_first, None, "panel.sort_dirs"),
             (
                 "Executables first",
                 panel.executables_first,
@@ -759,7 +754,7 @@ impl TuiShell {
             .unwrap_or(20);
         let width = u16::try_from(text_width + 6).unwrap_or(70);
         let rows = u16::try_from(lines.len()).unwrap_or(1);
-        let mut dlg = Dialog::new(title, width, rows + 6);
+        let mut dlg = Dialog::new(title, width, 0);
         dlg.warning_style = true;
         for (row, (id, line)) in (1..).zip(LINE_IDS.into_iter().zip(lines)) {
             dlg.add_widget(
@@ -768,15 +763,9 @@ impl TuiShell {
                 WidgetKind::Label(line),
             );
         }
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, rows + 2, width - 2, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new((width - 10) / 2, rows + 3, 10, 1),
-            WidgetKind::Button(Button::new("&OK").default_button()),
+        dlg.add_button_row(
+            rows,
+            vec![(WidgetId("ok"), Button::new("&OK").default_button())],
         );
         dlg
     }
@@ -793,32 +782,19 @@ impl TuiShell {
     #[must_use]
     pub fn terminate_confirm_dialog(message: &str) -> Dialog {
         let mut dlg =
-            Dialog::new("Terminate Process", 64, 9).with_kind(DialogKind::TerminateProcess);
+            Dialog::new("Terminate Process", 64, 0).with_kind(DialogKind::TerminateProcess);
         dlg.warning_style = true;
-        dlg.add_widget(
-            WidgetId("message"),
-            Rect::new(2, 1, 58, 2),
-            WidgetKind::Label(message.to_owned()),
-        );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 4, 62, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(1, 5, 22, 1),
-            WidgetKind::Button(Button::new("&Kill (SIGTERM)").default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("force"),
-            Rect::new(23, 5, 26, 1),
-            WidgetKind::Button(Button::new("&Force Kill (SIGKILL)")),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(49, 5, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        let rows = add_message(&mut dlg, 1, 58, message);
+        dlg.add_button_row(
+            rows,
+            vec![
+                (
+                    WidgetId("ok"),
+                    Button::new("&Kill (SIGTERM)").default_button(),
+                ),
+                (WidgetId("force"), Button::new("&Force Kill (SIGKILL)")),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
@@ -831,30 +807,18 @@ impl TuiShell {
         message: &str,
         confirm_label: &str,
     ) -> Dialog {
-        let mut dlg = Dialog::new(title, 58, 9).with_kind(kind);
+        let mut dlg = Dialog::new(title, 58, 0).with_kind(kind);
         dlg.warning_style = matches!(
             kind,
             DialogKind::Delete | DialogKind::PermanentlyDelete | DialogKind::SecureWipe
         );
-        dlg.add_widget(
-            WidgetId("message"),
-            Rect::new(2, 1, 52, 2),
-            WidgetKind::Label(message.to_owned()),
-        );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 4, 56, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(12, 5, 16, 1),
-            WidgetKind::Button(Button::new(confirm_label).default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(32, 5, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        let rows = add_message(&mut dlg, 1, 52, message);
+        dlg.add_button_row(
+            rows,
+            vec![
+                (WidgetId("ok"), Button::new(confirm_label).default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
@@ -862,7 +826,7 @@ impl TuiShell {
     /// Builds the macOS Administrator Elevation (`f9_sudoapp`) confirmation dialog triggered on `EACCES`.
     #[must_use]
     pub fn sudo_confirm_dialog(op_summary: &str) -> Dialog {
-        let mut dlg = Dialog::new("Administrator Elevation", 64, 11)
+        let mut dlg = Dialog::new("Administrator Elevation", 64, 0)
             .with_kind(DialogKind::AdministratorElevation);
         dlg.warning_style = true;
         dlg.add_widget(
@@ -870,37 +834,25 @@ impl TuiShell {
             Rect::new(2, 1, 58, 1),
             WidgetKind::Label("Permission denied (EACCES). Retry as Administrator?".to_owned()),
         );
-        dlg.add_widget(
-            WidgetId("lbl_sudo_op"),
-            Rect::new(2, 3, 58, 2),
-            WidgetKind::Label(op_summary.to_owned()),
-        );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 6, 62, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(14, 7, 16, 1),
-            WidgetKind::Button(Button::new("&Elevate").default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(34, 7, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        let rows = add_message(&mut dlg, 3, 58, op_summary);
+        dlg.add_button_row(
+            2 + rows,
+            vec![
+                (WidgetId("ok"), Button::new("&Elevate").default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
 
-    /// Builds a titled popup menu without buttons, sized to its rows.
+    /// Builds a titled popup menu sized to its rows. A Close button follows the `footer` buttons.
     fn popup_list(
         kind: DialogKind,
         title: &str,
         rows: Vec<String>,
         row_text: RowText,
         empty: &str,
-        footer: Option<&str>,
+        footer: &[(&'static str, &str)],
     ) -> Dialog {
         let disabled = rows.is_empty();
         let rows: Vec<String> = if disabled {
@@ -913,11 +865,10 @@ impl TuiShell {
         } else {
             rows
         };
-        let framed = |text: &str| str_display_width(text).saturating_add(4);
         let width = rows
             .iter()
             .map(|row| str_display_width(&row_text.fit(row, u16::MAX)).saturating_add(2))
-            .fold(framed(title).max(footer.map_or(0, framed)), u16::max);
+            .fold(str_display_width(title).saturating_add(4), u16::max);
         let height = u16::try_from(rows.len()).unwrap_or(u16::MAX);
         let mut list = ListBox::menu(rows, BTreeSet::new());
         list.row_text = row_text;
@@ -925,7 +876,12 @@ impl TuiShell {
         let mut dlg =
             Dialog::new(title, width.saturating_add(2), height.saturating_add(2)).with_kind(kind);
         dlg.menu_style = true;
-        dlg.footer = footer.map(str::to_owned);
+        dlg.footer_buttons = footer
+            .iter()
+            .chain(&[("cancel", CLOSE_LABEL)])
+            .map(|&(id, label)| (WidgetId(id), label.to_owned()))
+            .collect();
+        let width = dlg.outer_width() - 2;
         dlg.add_widget(
             WidgetId("items"),
             Rect::new(0, 0, width, height),
@@ -943,7 +899,7 @@ impl TuiShell {
             rows,
             RowText::Hotkeys,
             "(No menu entries)",
-            None,
+            &[],
         )
     }
 
@@ -963,8 +919,15 @@ impl TuiShell {
                 home: home.to_owned(),
             }
         };
-        let footer = (kind == DialogKind::FolderHistory)
-            .then_some("Ctrl+Enter Copy  Shift+Enter Keep order  Ctrl+Shift+Enter Opposite");
+        let footer: &[_] = if kind == DialogKind::FolderHistory {
+            &[
+                ("command_line", "(Ctrl+Enter) Copy"),
+                ("no_record", "(Shift+Enter) Keep"),
+                ("opposite", "(Ctrl+Shift+Enter) Opposite"),
+            ]
+        } else {
+            &[]
+        };
         Self::popup_list(
             kind,
             title,
@@ -984,7 +947,7 @@ impl TuiShell {
             screens,
             RowText::Command,
             "(No screens)",
-            None,
+            &[],
         )
     }
 
@@ -992,13 +955,13 @@ impl TuiShell {
     /// a custom app chooser option, and Reveal in Finder.
     #[must_use]
     pub fn open_with_dialog(target_label: &str, mut app_labels: Vec<String>) -> Dialog {
-        app_labels.push("Choose Custom Application...".to_owned());
+        app_labels.push("Choose Custom Application…".to_owned());
         app_labels.push("Reveal in Finder".to_owned());
         let mut dlg = Dialog::new("Open With", 60, 16).with_kind(DialogKind::OpenWith);
         dlg.add_widget(
             WidgetId("lbl_target"),
             Rect::new(2, 1, 54, 1),
-            WidgetKind::Label(format!("Open: {target_label}")),
+            WidgetKind::Label(format!("Open: {}", shorten_middle(target_label, 48))),
         );
         dlg.add_widget(
             WidgetId("items"),
@@ -1036,34 +999,26 @@ impl TuiShell {
         })
     }
 
-    /// Builds the `F7` Make Directory dialog.
+    /// Builds the `F7` Make Folder dialog.
     #[must_use]
     pub fn mkdir_dialog() -> Dialog {
-        let mut dlg = Dialog::new("Make Directory", 56, 10).with_kind(DialogKind::MakeDirectory);
+        let mut dlg = Dialog::new("Make Folder", 56, 0).with_kind(DialogKind::MakeDirectory);
         dlg.add_widget(
             WidgetId("lbl_mkdir"),
             Rect::new(2, 1, 50, 1),
-            WidgetKind::Label("Create directory (supports nested paths):".to_owned()),
+            WidgetKind::Label("Create folder (a/b makes nested folders):".to_owned()),
         );
         dlg.add_widget(
             WidgetId("dir_name"),
             Rect::new(2, 2, 50, 1),
             WidgetKind::TextInput(TextInput::new("")),
         );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 5, 54, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(14, 6, 12, 1),
-            WidgetKind::Button(Button::new("&Create").default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(30, 6, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dlg.add_button_row(
+            2,
+            vec![
+                (WidgetId("ok"), Button::new("&Create").default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
@@ -1279,13 +1234,11 @@ impl TuiShell {
         separators: BTreeSet<usize>,
         x: u16,
     ) -> Dialog {
-        const FOOTER: &str = "Ins Ctrl+N Del";
-        let footer_width = u16::try_from(FOOTER.len() + 4).unwrap_or(u16::MAX);
         let width = rows
             .iter()
             .map(|row| row.replace("&&", "\0").replace('&', "").replace('\0', "&"))
             .map(|text| str_display_width(&text).saturating_add(2))
-            .fold(footer_width, u16::max);
+            .fold(0, u16::max);
         let height = u16::try_from(rows.len()).unwrap_or(u16::MAX);
         let rows = rows
             .into_iter()
@@ -1306,7 +1259,13 @@ impl TuiShell {
         .with_kind(DialogKind::ChangeLocation)
         .anchored_at(x);
         dlg.menu_style = true;
-        dlg.footer = Some(FOOTER.to_owned());
+        dlg.footer_buttons = vec![
+            (WidgetId("bookmarks"), "(Ctrl+N) Bookmarks".to_owned()),
+            (WidgetId("eject"), "(Del) Eject".to_owned()),
+            (WidgetId("cancel"), CLOSE_LABEL.to_owned()),
+        ];
+        // The list and its separators span the frame that the buttons ask for.
+        let width = dlg.outer_width() - 2;
         dlg.add_widget(
             WidgetId("items"),
             Rect::new(0, 0, width, height),
@@ -1560,9 +1519,9 @@ impl TuiShell {
         let prompt = if is_hex {
             "Go to byte offset (decimal or 0xHEX):"
         } else {
-            "Go to 1-based line number:"
+            "Go to line number:"
         };
-        let mut dlg = Dialog::new("Go To", 52, 10).with_kind(DialogKind::GoTo);
+        let mut dlg = Dialog::new("Go To", 52, 0).with_kind(DialogKind::GoTo);
         dlg.add_widget(
             WidgetId("lbl_goto"),
             Rect::new(2, 1, 46, 1),
@@ -1573,20 +1532,12 @@ impl TuiShell {
             Rect::new(2, 2, 46, 1),
             WidgetKind::TextInput(TextInput::new("")),
         );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 5, 50, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(12, 6, 12, 1),
-            WidgetKind::Button(Button::new("&Go").default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(28, 6, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dlg.add_button_row(
+            2,
+            vec![
+                (WidgetId("ok"), Button::new("&Go").default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
@@ -1848,7 +1799,7 @@ impl TuiShell {
     /// Builds the `Save As` dialog for untitled (`<stdin>`) documents.
     #[must_use]
     pub fn save_as_dialog(suggested_path: &str) -> Dialog {
-        let mut dlg = Dialog::new("Save As", 60, 10).with_kind(DialogKind::SaveAs);
+        let mut dlg = Dialog::new("Save As", 60, 0).with_kind(DialogKind::SaveAs);
         dlg.add_widget(
             WidgetId("lbl_save"),
             Rect::new(2, 1, 54, 1),
@@ -1859,20 +1810,12 @@ impl TuiShell {
             Rect::new(2, 2, 54, 1),
             WidgetKind::TextInput(TextInput::new(suggested_path)),
         );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 5, 58, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(16, 6, 12, 1),
-            WidgetKind::Button(Button::new("&Save").default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(32, 6, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dlg.add_button_row(
+            2,
+            vec![
+                (WidgetId("ok"), Button::new("&Save").default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
@@ -1880,7 +1823,7 @@ impl TuiShell {
     /// Builds the `Shift+F1` Create Archive options dialog supporting `.zip`, `.tar.gz`, `.tar.zst`, `.tar`, and `.7z`.
     #[must_use]
     pub fn create_archive_dialog(default_stem_path: &str) -> Dialog {
-        let mut dlg = Dialog::new("Create Archive", 60, 13).with_kind(DialogKind::CreateArchive);
+        let mut dlg = Dialog::new("Create Archive", 60, 0).with_kind(DialogKind::CreateArchive);
         dlg.add_widget(
             WidgetId("lbl_arc"),
             Rect::new(2, 1, 54, 1),
@@ -1910,20 +1853,12 @@ impl TuiShell {
                 0,
             )),
         );
-        dlg.add_widget(
-            WidgetId("sep"),
-            Rect::new(0, 8, 58, 1),
-            WidgetKind::Separator,
-        );
-        dlg.add_widget(
-            WidgetId("ok"),
-            Rect::new(16, 9, 12, 1),
-            WidgetKind::Button(Button::new("&Create").default_button()),
-        );
-        dlg.add_widget(
-            WidgetId("cancel"),
-            Rect::new(32, 9, 12, 1),
-            WidgetKind::Button(Button::new("Cancel").cancel_button()),
+        dlg.add_button_row(
+            4,
+            vec![
+                (WidgetId("ok"), Button::new("&Create").default_button()),
+                (WidgetId("cancel"), Button::new("Cancel").cancel_button()),
+            ],
         );
         dlg
     }
@@ -1935,7 +1870,7 @@ impl TuiShell {
         dlg.add_widget(
             WidgetId("lbl_link"),
             Rect::new(2, 1, 50, 1),
-            WidgetKind::Label(format!("Link to: {target}")),
+            WidgetKind::Label(format!("Link to: {}", shorten_middle(target, 41))),
         );
         dlg.add_widget(
             WidgetId("link_name"),
@@ -2058,7 +1993,7 @@ impl TuiShell {
         dlg.add_widget(
             WidgetId("apply_to_dirs"),
             Rect::new(2, 5, 42, 1),
-            WidgetKind::Checkbox(Checkbox::new("Apply filter to &directories", apply_to_dirs)),
+            WidgetKind::Checkbox(Checkbox::new("Apply filter to &folders", apply_to_dirs)),
         );
         dlg.add_widget(
             WidgetId("case_sensitive"),
@@ -2673,56 +2608,10 @@ impl TuiShell {
 
         // 3. Active modal dialog stack.
         if self.dialog_host.is_open() {
-            if let InputEvent::Key {
-                code: KeyCode::Enter,
-                modifiers,
-            } = *event
-                && !modifiers.any_option()
-                && !modifiers.command
-                && (modifiers.any_control() || modifiers.shift)
-                && self
-                    .dialog_host
-                    .top()
-                    .is_some_and(|dialog| dialog.kind == DialogKind::FolderHistory)
-                && let Some(dialog) = self.dialog_host.pop()
-            {
-                let mut values = collect_dialog_values(&dialog);
-                let mode = match (modifiers.any_control(), modifiers.shift) {
-                    (true, true) => "opposite",
-                    (true, false) => "command_line",
-                    _ => "no_record",
-                };
-                values.push((WidgetId("history_mode"), mode.to_owned()));
-                self.render();
-                return ShellEvent::DialogClosed {
-                    kind: dialog.kind,
-                    payload: dialog.payload,
-                    outcome: DialogOutcome::Accepted(WidgetId("ok")),
-                    values,
-                };
-            }
-            let location_action = match event {
-                InputEvent::Key {
-                    code: KeyCode::Delete,
-                    modifiers: Modifiers::NONE,
-                } => Some(WidgetId("eject")),
-                InputEvent::Key {
-                    code: KeyCode::Insert,
-                    modifiers: Modifiers::NONE,
-                } => Some(WidgetId("bookmarks")),
-                InputEvent::Key {
-                    code: KeyCode::Char('n' | 'N'),
-                    modifiers,
-                } if modifiers.any_control() && !modifiers.option && !modifiers.command => {
-                    Some(WidgetId("bookmarks"))
-                }
-                _ => None,
-            };
-            if let Some(action) = location_action
-                && self
-                    .dialog_host
-                    .top()
-                    .is_some_and(|d| d.kind == DialogKind::ChangeLocation)
+            if let Some(action) = self
+                .dialog_host
+                .top()
+                .and_then(|dialog| footer_action(dialog.kind, event))
                 && let Some(dlg) = self.dialog_host.pop()
             {
                 let values = collect_dialog_values(&dlg);
@@ -2919,7 +2808,7 @@ impl TuiShell {
                 let layer = KeybarLayer::from_modifiers(modifiers);
                 if TerminalViewState::function_binding(layer, key).is_none()
                     && layer.global_label(key).is_none()
-                    && PanelFunction::binding(layer, key).is_some()
+                    && self.panel_function(layer, key).is_some()
                 {
                     let out = self.handle_panel_function(layer, key);
                     self.render();
@@ -3642,8 +3531,17 @@ impl TuiShell {
         })
     }
 
+    /// What a function key does over the active panel.
+    fn panel_function(&self, layer: KeybarLayer, key: u8) -> Option<(&'static str, PanelFunction)> {
+        if self.active_panel_state().is_process_list() {
+            PanelFunction::process_binding(layer, key)
+        } else {
+            PanelFunction::binding(layer, key)
+        }
+    }
+
     fn handle_panel_function(&mut self, layer: KeybarLayer, key: u8) -> ShellEvent {
-        let Some((_, action)) = PanelFunction::binding(layer, key) else {
+        let Some((_, action)) = self.panel_function(layer, key) else {
             return ShellEvent::None;
         };
         match action {
@@ -3678,7 +3576,7 @@ impl TuiShell {
                 .map(|(label, _)| label)
                 .or_else(|| layer.global_label(key).filter(|_| key != 1 || panel_keys))
                 .or_else(|| {
-                    PanelFunction::binding(layer, key)
+                    self.panel_function(layer, key)
                         .filter(|_| panel_keys)
                         .map(|(label, _)| label)
                 });
@@ -3689,7 +3587,7 @@ impl TuiShell {
             } else if let Some(doc) = &self.active_document {
                 doc.function_binding(layer, key).map(|(label, _)| label)
             } else {
-                PanelFunction::binding(layer, key).map(|(label, _)| label)
+                self.panel_function(layer, key).map(|(label, _)| label)
             }
         })
     }
@@ -4062,6 +3960,20 @@ impl TuiShell {
     }
 }
 
+/// Adds `message` from `row` on in at most two lines and returns their number.
+fn add_message(dlg: &mut Dialog, row: u16, width: u16, message: &str) -> u16 {
+    let lines = wrap_message(message, usize::from(width), 2);
+    let count = u16::try_from(lines.len()).unwrap_or(2);
+    for (y, (id, line)) in (row..).zip(["message", "message2"].into_iter().zip(lines)) {
+        dlg.add_widget(
+            WidgetId(id),
+            Rect::new(2, y, width, 1),
+            WidgetKind::Label(line),
+        );
+    }
+    count
+}
+
 /// Word-wraps `message` to `width` columns, splitting words longer than a line and ending the
 /// last kept line with an ellipsis when more than `max_lines` are needed.
 fn wrap_message(message: &str, width: usize, max_lines: usize) -> Vec<String> {
@@ -4098,6 +4010,37 @@ fn wrap_message(message: &str, width: usize, max_lines: usize) -> Vec<String> {
         }
     }
     lines
+}
+
+/// The footer button that a key presses in a menu of `kind`.
+fn footer_action(kind: DialogKind, event: &InputEvent) -> Option<WidgetId> {
+    let InputEvent::Key { code, modifiers } = *event else {
+        return None;
+    };
+    match (kind, code) {
+        (DialogKind::FolderHistory, KeyCode::Enter)
+            if !modifiers.any_option() && !modifiers.command =>
+        {
+            match (modifiers.any_control(), modifiers.shift) {
+                (true, true) => Some(WidgetId("opposite")),
+                (true, false) => Some(WidgetId("command_line")),
+                (false, true) => Some(WidgetId("no_record")),
+                (false, false) => None,
+            }
+        }
+        (DialogKind::ChangeLocation, KeyCode::Delete) if modifiers == Modifiers::NONE => {
+            Some(WidgetId("eject"))
+        }
+        (DialogKind::ChangeLocation, KeyCode::Insert) if modifiers == Modifiers::NONE => {
+            Some(WidgetId("bookmarks"))
+        }
+        (DialogKind::ChangeLocation, KeyCode::Char('n' | 'N'))
+            if modifiers.any_control() && !modifiers.option && !modifiers.command =>
+        {
+            Some(WidgetId("bookmarks"))
+        }
+        _ => None,
+    }
 }
 
 fn collect_dialog_values(dlg: &Dialog) -> Vec<(WidgetId, String)> {

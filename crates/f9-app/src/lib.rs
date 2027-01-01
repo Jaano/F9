@@ -48,8 +48,8 @@ use events::Purpose;
 use f9_contracts::{
     AppSettings, AssociationsFile, BookmarkEntry, CellGrid, CommandId, HighlightRule, HistoryKind,
     InputEvent, LinkType, ModuleDescriptor, PanelError, PanelResult, PanelSession, SitesFile,
-    ThemeManifest, ThemeSpec, TransferObserver, USER_CUSTOM_THEME_NAME, UiLocalizer, UserMenuFile,
-    UserMenuItem,
+    ThemeManifest, ThemeSlot, ThemeSpec, TransferObserver, USER_CUSTOM_THEME_NAME, UiLocalizer,
+    UserMenuFile, UserMenuItem, count_of,
 };
 use f9_core::SharedJob;
 use f9_core::{
@@ -164,29 +164,38 @@ impl PendingElevatedOp {
     fn summary(&self) -> String {
         match self {
             Self::Copy { pairs, .. } => {
-                format!("Copy {} item(s) with admin privileges", pairs.len())
+                format!(
+                    "Copy {} with admin privileges",
+                    count_of(pairs.len(), "item")
+                )
             }
             Self::Move { pairs, .. } => {
-                format!("Move {} item(s) with admin privileges", pairs.len())
+                format!(
+                    "Move {} with admin privileges",
+                    count_of(pairs.len(), "item")
+                )
             }
             Self::Rename { steps } => {
-                format!("Rename {} item(s) with admin privileges", steps.len())
+                format!(
+                    "Rename {} with admin privileges",
+                    count_of(steps.len(), "item")
+                )
             }
             Self::Delete { paths } => {
                 format!(
-                    "Permanently delete {} item(s) with admin privileges",
-                    paths.len()
+                    "Permanently delete {} with admin privileges",
+                    count_of(paths.len(), "item")
                 )
             }
             Self::SecureWipe { paths, passes } => {
                 format!(
-                    "Securely wipe {} item(s) ({passes} passes) with admin privileges",
-                    paths.len()
+                    "Securely wipe {} ({passes} passes) with admin privileges",
+                    count_of(paths.len(), "item")
                 )
             }
-            Self::Mkdir { path, .. } => format!("Create directory '{}'", path.display()),
+            Self::Mkdir { path, .. } => format!("Create folder '{}'", path.display()),
             Self::SetAttributes { changes } => {
-                format!("Update attributes on {} item(s)", changes.len())
+                format!("Update attributes on {}", count_of(changes.len(), "item"))
             }
             Self::CreateLink {
                 link_path,
@@ -218,8 +227,14 @@ pub struct F9Runtime {
     clock: FrameClock,
     extra_theme_roots: Vec<PathBuf>,
     theme_loader: ThemeLoader,
+    /// Whether macOS shows its dark appearance.
+    dark_appearance: bool,
+    /// The saved theme of the slot in use.
     committed_theme: RuntimeTheme,
-    preview_theme: Option<RuntimeTheme>,
+    /// Unsaved themes of the slots shown since the last commit or revert.
+    theme_drafts: std::collections::BTreeMap<ThemeSlot, RuntimeTheme>,
+    /// The slot whose draft is on screen.
+    previewed_slot: Option<ThemeSlot>,
     modules: Vec<ModuleDescriptor>,
     documents: Documents,
     screens: screens::Screens,
@@ -396,11 +411,15 @@ impl F9Runtime {
             loaded_menu
         };
 
-        let committed_theme =
-            RuntimeTheme::from_settings(&settings, &theme_loader, &config_store.paths().config_dir);
+        let slot = settings.theme_slot(false);
+        let committed_theme = RuntimeTheme::from_settings(
+            &settings,
+            slot,
+            &theme_loader,
+            &config_store.paths().config_dir,
+        );
         settings
-            .interface
-            .theme
+            .theme_name_mut(slot)
             .clone_from(&committed_theme.spec.manifest.name);
         let initial_palette = ThemePalette::from_theme(&committed_theme.spec);
 
@@ -443,8 +462,10 @@ impl F9Runtime {
             clock: FrameClock::default(),
             extra_theme_roots,
             theme_loader,
+            dark_appearance: false,
             committed_theme,
-            preview_theme: None,
+            theme_drafts: std::collections::BTreeMap::new(),
+            previewed_slot: None,
             modules,
             documents: Documents::default(),
             screens: screens::Screens::default(),
@@ -497,16 +518,17 @@ impl F9Runtime {
         } else {
             loaded_menu
         };
-        self.preview_theme = None;
+        self.discard_theme_drafts();
+        let slot = self.theme_slot();
         self.committed_theme = RuntimeTheme::from_settings(
             &self.cx.settings,
+            slot,
             &self.theme_loader,
             &self.cx.config_store.paths().config_dir,
         );
         self.cx
             .settings
-            .interface
-            .theme
+            .theme_name_mut(slot)
             .clone_from(&self.committed_theme.spec.manifest.name);
         self.apply_settings_to_shell();
         self.load_histories_from_store();
@@ -627,7 +649,9 @@ impl F9Runtime {
     /// The theme on screen: the previewed one, or the saved one.
     #[must_use]
     pub fn displayed_theme(&self) -> &RuntimeTheme {
-        self.preview_theme.as_ref().unwrap_or(&self.committed_theme)
+        self.previewed_slot
+            .and_then(|slot| self.theme_drafts.get(&slot))
+            .unwrap_or(&self.committed_theme)
     }
 
     #[must_use]
@@ -668,7 +692,7 @@ impl F9Runtime {
     #[must_use]
     pub fn console_font(&self) -> (Option<String>, Option<u16>) {
         let font = &self.displayed_theme().spec.manifest.font;
-        if self.preview_theme.is_some() {
+        if self.previewed_slot.is_some() {
             return (font.family.clone(), font.size);
         }
         (
@@ -682,27 +706,79 @@ impl F9Runtime {
         )
     }
 
-    /// Loads any discovered theme bundle by name for editing in the `SwiftUI` customizer.
+    /// The slot whose theme is on screen while nothing is previewed.
     #[must_use]
-    pub fn load_theme_dto(&self, name: &str) -> Option<ThemeSpec> {
-        if name == USER_CUSTOM_THEME_NAME && self.committed_theme.spec.manifest.name == name {
-            return Some(self.committed_theme.spec.clone());
-        }
-        self.theme_loader.load_by_name(name).ok().or_else(|| {
-            (self.committed_theme.spec.manifest.name == name)
-                .then(|| self.committed_theme.spec.clone())
-        })
+    pub const fn theme_slot(&self) -> ThemeSlot {
+        self.cx.settings.theme_slot(self.dark_appearance)
     }
 
-    /// Applies an unsaved [`ThemeSpec`] live to `TuiShell` without modifying disk.
-    pub fn preview_theme_spec(&mut self, spec: ThemeSpec) {
+    /// The saved theme of `slot`.
+    fn saved_theme(&self, slot: ThemeSlot) -> RuntimeTheme {
+        if slot == self.theme_slot() {
+            return self.committed_theme.clone();
+        }
+        RuntimeTheme::from_settings(
+            &self.cx.settings,
+            slot,
+            &self.theme_loader,
+            &self.cx.config_store.paths().config_dir,
+        )
+    }
+
+    /// Tells the runtime whether macOS shows its dark appearance. Returns whether the saved
+    /// theme changed; a previewed theme stays on screen.
+    pub fn set_dark_appearance(&mut self, dark: bool) -> bool {
+        let before = self.theme_slot();
+        self.dark_appearance = dark;
+        let slot = self.theme_slot();
+        if slot == before {
+            return false;
+        }
+        self.committed_theme = RuntimeTheme::from_settings(
+            &self.cx.settings,
+            slot,
+            &self.theme_loader,
+            &self.cx.config_store.paths().config_dir,
+        );
+        if self.previewed_slot.is_none() {
+            let spec = self.committed_theme.spec.clone();
+            self.apply_theme_to_shell(&spec);
+            self.cx.sync_dirty_cache();
+        }
+        true
+    }
+
+    /// Loads a theme by name for editing as the theme of `slot`. **User Custom** is the slot's
+    /// own edited theme, or else the one in use.
+    #[must_use]
+    pub fn load_theme(&self, slot: ThemeSlot, name: &str) -> Option<RuntimeTheme> {
+        if name != USER_CUSTOM_THEME_NAME
+            && let Ok(theme) = RuntimeTheme::named(&self.theme_loader, name)
+        {
+            return Some(theme);
+        }
+        let named = |theme: &RuntimeTheme| theme.spec.manifest.name == name;
+        Some(self.saved_theme(slot))
+            .filter(named)
+            .or_else(|| Some(self.committed_theme.clone()).filter(named))
+    }
+
+    /// Shows an unsaved [`ThemeSpec`] for `slot` live, without modifying disk. The drafts of the
+    /// other slots are kept until a commit or a revert.
+    pub fn preview_theme_spec(&mut self, slot: ThemeSlot, spec: ThemeSpec) {
         self.apply_theme_to_shell(&spec);
         let name = &spec.manifest.name;
-        let source = [self.displayed_theme(), &self.committed_theme]
-            .into_iter()
-            .find(|theme| theme.spec.manifest.name == *name);
-        let (source_name, asset_dir) = source.map_or_else(
-            || {
+        let origin = |theme: &RuntimeTheme| {
+            (theme.spec.manifest.name == *name)
+                .then(|| (theme.source_name.clone(), theme.asset_dir.clone()))
+        };
+        let (source_name, asset_dir) = self
+            .theme_drafts
+            .get(&slot)
+            .and_then(origin)
+            .or_else(|| origin(&self.saved_theme(slot)))
+            .or_else(|| origin(&self.committed_theme))
+            .unwrap_or_else(|| {
                 let dir = if ThemeLoader::assets(&spec).next().is_some() {
                     self.theme_loader
                         .find_theme_file(name)
@@ -713,28 +789,37 @@ impl F9Runtime {
                     None
                 };
                 (name.clone(), dir)
+            });
+        self.theme_drafts.insert(
+            slot,
+            RuntimeTheme {
+                spec,
+                source_name,
+                asset_dir,
             },
-            |theme| (theme.source_name.clone(), theme.asset_dir.clone()),
         );
-        self.preview_theme = Some(RuntimeTheme {
-            spec,
-            source_name,
-            asset_dir,
-        });
+        self.previewed_slot = Some(slot);
         self.cx.sync_dirty_cache();
     }
 
-    /// Discards any active live theme preview and restores the last committed theme cleanly.
+    fn discard_theme_drafts(&mut self) {
+        self.theme_drafts.clear();
+        self.previewed_slot = None;
+    }
+
+    /// Discards the drafts of all slots and restores the last committed theme cleanly.
     pub fn revert_theme_preview(&mut self) {
-        self.preview_theme = None;
+        self.discard_theme_drafts();
         let committed = self.committed_theme.spec.clone();
         self.apply_theme_to_shell(&committed);
         self.cx.sync_dirty_cache();
     }
 
-    /// Atomically stages and saves a customized user theme bundle, activates it, and persists `settings.toml`.
+    /// Atomically saves a customized theme into the user themes directory and previews it for
+    /// `slot`. [`Self::commit_settings`] with its name activates it.
     pub fn save_user_theme_spec(
         &mut self,
+        slot: ThemeSlot,
         spec: &ThemeSpec,
         source_theme_name: Option<&str>,
     ) -> Result<PathBuf, String> {
@@ -756,67 +841,81 @@ impl F9Runtime {
         }
         .map_err(|e| e.to_string())?;
         let saved = ThemeLoader::load_theme_file(&path).map_err(|e| e.to_string())?;
-        self.commit_theme_settings(
-            self.cx.settings.clone(),
-            RuntimeTheme::from_file(saved, &path),
-        )?;
+        self.apply_theme_to_shell(&saved);
+        self.theme_drafts
+            .insert(slot, RuntimeTheme::from_file(saved, &path));
+        self.previewed_slot = Some(slot);
+        self.cx.sync_dirty_cache();
         Ok(path)
     }
 
-    /// Validates and persists updated [`AppSettings`] through `ConfigStore`, applying live changes.
-    pub fn commit_settings(&mut self, settings: AppSettings) -> Result<(), String> {
-        let name = &settings.interface.theme;
-        let theme = if let Some(preview) = self
-            .preview_theme
-            .as_ref()
-            .filter(|preview| preview.spec.manifest.name == *name)
+    /// The theme `slot` gets when settings that name `name` for it are committed.
+    fn chosen_theme(&self, slot: ThemeSlot, name: &str) -> Result<RuntimeTheme, String> {
+        let saved = self.saved_theme(slot);
+        if let Some(draft) = self
+            .theme_drafts
+            .get(&slot)
+            .filter(|draft| draft.spec.manifest.name == name)
         {
-            if preview.spec == self.committed_theme.spec {
-                self.committed_theme.clone()
-            } else if name != USER_CUSTOM_THEME_NAME
-                && let Ok(preset) = RuntimeTheme::named(&self.theme_loader, name)
-                && preset.spec == preview.spec
-            {
-                preset
-            } else {
-                let mut customized = preview.clone();
-                USER_CUSTOM_THEME_NAME.clone_into(&mut customized.spec.manifest.name);
-                customized
+            if draft.spec == saved.spec {
+                return Ok(saved);
             }
-        } else if self.committed_theme.spec.manifest.name == *name {
-            self.committed_theme.clone()
-        } else {
-            RuntimeTheme::named(&self.theme_loader, name).map_err(|e| e.to_string())?
-        };
-        self.commit_theme_settings(settings, theme)
+            if name != USER_CUSTOM_THEME_NAME
+                && let Ok(preset) = RuntimeTheme::named(&self.theme_loader, name)
+                && preset.spec == draft.spec
+            {
+                return Ok(preset);
+            }
+            let mut customized = draft.clone();
+            USER_CUSTOM_THEME_NAME.clone_into(&mut customized.spec.manifest.name);
+            return Ok(customized);
+        }
+        if saved.spec.manifest.name == name || self.cx.settings.theme_name(slot) == name {
+            return Ok(saved);
+        }
+        RuntimeTheme::named(&self.theme_loader, name).map_err(|e| e.to_string())
     }
 
-    fn commit_theme_settings(
-        &mut self,
-        mut settings: AppSettings,
-        mut theme: RuntimeTheme,
-    ) -> Result<(), String> {
-        let profile = &self.cx.config_store.paths().config_dir;
-        let snapshot = ThemeLoader::snapshot(
-            profile,
-            theme.source_name.clone(),
-            theme.spec.clone(),
-            theme.asset_dir.as_deref(),
-        )
-        .map_err(|e| e.to_string())?;
-        theme.asset_dir = snapshot.asset_dir.as_ref().map(|dir| profile.join(dir));
-        settings
-            .interface
-            .theme
-            .clone_from(&theme.spec.manifest.name);
-        settings.active_theme = Some(snapshot);
+    /// Validates and persists updated [`AppSettings`] through `ConfigStore`, applying live changes.
+    pub fn commit_settings(&mut self, mut settings: AppSettings) -> Result<(), String> {
+        let active = settings.theme_slot(self.dark_appearance);
+        let mut active_theme = None;
+        for slot in ThemeSlot::ALL {
+            let in_use = (slot == ThemeSlot::Always) != settings.interface.theme_follows_system;
+            let name = settings.theme_name(slot);
+            if !in_use
+                && !self.theme_drafts.contains_key(&slot)
+                && name == self.cx.settings.theme_name(slot)
+            {
+                continue;
+            }
+            let mut theme = self.chosen_theme(slot, name)?;
+            let profile = &self.cx.config_store.paths().config_dir;
+            let snapshot = ThemeLoader::snapshot(
+                profile,
+                theme.source_name.clone(),
+                theme.spec.clone(),
+                theme.asset_dir.as_deref(),
+            )
+            .map_err(|e| e.to_string())?;
+            theme.asset_dir = snapshot.asset_dir.as_ref().map(|dir| profile.join(dir));
+            settings
+                .theme_name_mut(slot)
+                .clone_from(&theme.spec.manifest.name);
+            *settings.theme_snapshot_mut(slot) = Some(snapshot);
+            if slot == active {
+                active_theme = Some(theme);
+            }
+        }
         self.cx
             .config_store
             .save_settings(&settings)
             .map_err(|e| e.to_string())?;
-        self.committed_theme = theme;
+        if let Some(theme) = active_theme {
+            self.committed_theme = theme;
+        }
         self.cx.settings = settings;
-        self.preview_theme = None;
+        self.discard_theme_drafts();
         self.apply_settings_to_shell();
         self.cx.sync_dirty_cache();
         Ok(())
@@ -942,27 +1041,28 @@ impl F9Runtime {
 
     pub fn set_theme(&mut self, name: &str) -> bool {
         if let Ok(theme) = RuntimeTheme::named(&self.theme_loader, name) {
+            let slot = self.theme_slot();
             theme
                 .spec
                 .manifest
                 .name
-                .clone_into(&mut self.cx.settings.interface.theme);
-            self.preview_theme = None;
+                .clone_into(self.cx.settings.theme_name_mut(slot));
+            self.discard_theme_drafts();
             self.apply_theme_to_shell(&theme.spec);
             self.committed_theme = theme;
             self.cx.sync_dirty_cache();
             return true;
         }
         if name.eq_ignore_ascii_case("NU8") {
-            "NU8".clone_into(&mut self.cx.settings.interface.theme);
-            self.preview_theme = None;
+            "NU8".clone_into(self.cx.settings.theme_name_mut(self.theme_slot()));
+            self.discard_theme_drafts();
             self.cx.shell.set_palette(ThemePalette::nu8_default());
             self.cx.sync_dirty_cache();
             return true;
         }
         if name.eq_ignore_ascii_case("F9 Classic") {
-            "F9 Classic".clone_into(&mut self.cx.settings.interface.theme);
-            self.preview_theme = None;
+            "F9 Classic".clone_into(self.cx.settings.theme_name_mut(self.theme_slot()));
+            self.discard_theme_drafts();
             self.cx.shell.set_palette(ThemePalette::classic_default());
             self.cx.sync_dirty_cache();
             return true;
@@ -1183,7 +1283,7 @@ impl F9Runtime {
     }
 
     pub fn open_sample_status_dialog(&mut self) {
-        let mut status = StatusDialogView::new(1, "Scanning Volume", "Indexing directory tree...");
+        let mut status = StatusDialogView::new(1, "Scanning Volume", "Indexing folder tree…");
         status.elapsed_ms = 2400;
         self.cx.shell.set_overlay(ActiveOverlay::Status(status));
         self.cx.shell.render();
@@ -1659,7 +1759,9 @@ impl F9Runtime {
             DialogKind::OpenWith => self.accept_open_with(payload, values),
             DialogKind::CommandHistory => self.accept_command_history(values),
             DialogKind::ViewEditHistory => self.accept_view_edit_history(values),
-            DialogKind::FolderHistory => self.accept_folder_history(values, active, opposite),
+            DialogKind::FolderHistory => {
+                self.accept_folder_history(accepted_id, values, active, opposite);
+            }
             DialogKind::Screens => self.accept_screens(payload, values),
             _ => {}
         }
@@ -1722,27 +1824,27 @@ impl F9Runtime {
         }
         for path in newer {
             let mut dialog =
-                Dialog::new("Newer Configuration", 68, 9).with_kind(DialogKind::NewerConfig);
+                Dialog::new("Newer Configuration", 68, 0).with_kind(DialogKind::NewerConfig);
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             dialog.add_widget(
                 WidgetId("prompt"),
-                Rect::new(1, 1, 64, 1),
+                Rect::new(2, 1, 62, 1),
                 WidgetKind::Label(format!("{name} was written by a newer version of F9.")),
             );
             dialog.add_widget(
                 WidgetId("question"),
-                Rect::new(1, 2, 64, 1),
+                Rect::new(2, 2, 62, 1),
                 WidgetKind::Label("Overwrite it? A backup is kept.".into()),
             );
-            dialog.add_widget(
-                WidgetId("keep"),
-                Rect::new(14, 5, 12, 1),
-                WidgetKind::Button(Button::new("&Keep").cancel_button().default_button()),
-            );
-            dialog.add_widget(
-                WidgetId("overwrite"),
-                Rect::new(34, 5, 15, 1),
-                WidgetKind::Button(Button::new("&Overwrite")),
+            dialog.add_button_row(
+                2,
+                vec![
+                    (
+                        WidgetId("keep"),
+                        Button::new("&Keep").cancel_button().default_button(),
+                    ),
+                    (WidgetId("overwrite"), Button::new("&Overwrite")),
+                ],
             );
             self.cx
                 .shell
@@ -2172,7 +2274,7 @@ impl F9Runtime {
             JobOutcome::Done(count) => {
                 self.cx
                     .shell
-                    .set_status(format!("{title}: completed ({count} item(s))"));
+                    .set_status(format!("{title}: completed ({})", count_of(count, "item")));
                 None
             }
             JobOutcome::Failed(message) => {
@@ -2233,8 +2335,8 @@ impl F9Runtime {
                 count => format!(", {count} skipped"),
             };
             self.cx.shell.set_status(format!(
-                "{title}: completed ({} item(s){skipped})",
-                report.completed
+                "{title}: completed ({}{skipped})",
+                count_of(report.completed, "item")
             ));
         }
         if !report.denied.is_empty()
@@ -2789,7 +2891,7 @@ fn build_quick_view_state(
                 file_name: name.to_owned(),
                 total_bytes: 0,
                 is_binary: false,
-                lines: vec!["<Directory>".to_owned()],
+                lines: vec!["<Folder>".to_owned()],
             },
             None,
         );

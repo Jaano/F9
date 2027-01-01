@@ -69,8 +69,7 @@ impl Panels {
     ) {
         match result {
             Ok(()) => {
-                cx.shell
-                    .set_status(format!("Created directory '{dir_name}'"));
+                cx.shell.set_status(format!("Created folder '{dir_name}'"));
                 let first_component = dir_name
                     .split('/')
                     .find(|s| !s.is_empty())
@@ -89,7 +88,7 @@ impl Panels {
             }
             Err(err) => {
                 cx.shell
-                    .report_error("Error", format!("Mkdir failed: {err}"));
+                    .report_error("Error", format!("Could not create the folder: {err}"));
             }
         }
     }
@@ -238,8 +237,10 @@ impl Panels {
                         .panel_mut(active)
                         .select_group(|entry| compiled.is_match(&entry.name), select);
                     let verb = if select { "Selected" } else { "Unselected" };
-                    cx.shell
-                        .set_status(format!("{verb} {count} item(s) matching '{mask}'"));
+                    cx.shell.set_status(format!(
+                        "{verb} {} matching '{mask}'",
+                        count_of(count, "item")
+                    ));
                 }
                 Err(err) => {
                     cx.shell
@@ -307,14 +308,14 @@ impl Panels {
         let failures = session.terminate(targets, accepted_id.0 == "force");
         if failures.is_empty() {
             cx.shell.set_status(format!(
-                "Terminate Process: completed ({} item(s))",
-                targets.len()
+                "Terminate Process: completed ({})",
+                count_of(targets.len(), "item")
             ));
         } else {
             let mut message = format!(
-                "Could not terminate {} of {} process(es):",
+                "Could not terminate {} of {}:",
                 failures.len(),
-                targets.len()
+                count_of(targets.len(), "process")
             );
             for failure in failures.iter().take(MAX_LISTED_FAILURES) {
                 let _ = write!(message, "\n{}: {}", failure.name, failure.error);
@@ -634,7 +635,7 @@ impl Panels {
                     let count = names.len();
                     cx.set_clipboard_text(names.join("\n"));
                     cx.shell
-                        .set_status(format!("Copied {count} name(s) to clipboard"));
+                        .set_status(format!("Copied {} to clipboard", count_of(count, "name")));
                 }
             }
             "panel.copy_paths" => {
@@ -643,7 +644,7 @@ impl Panels {
                     let count = paths.len();
                     cx.set_clipboard_text(paths.join("\n"));
                     cx.shell
-                        .set_status(format!("Copied {count} path(s) to clipboard"));
+                        .set_status(format!("Copied {} to clipboard", count_of(count, "path")));
                 }
             }
             "panel.copy_focused_path" => {

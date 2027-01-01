@@ -1,6 +1,6 @@
 schema = 3
 name = "F9 Classic"
-author = "jaano"
+author = "Jaano"
 
 [font]
 allow_user_override = true
@@ -16,63 +16,63 @@ pixel_art_scaling = false
 
 [colors.ui.Clock]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui.CommandLine]
-fg = "#CBD5E4"
-bg = "#112139"
+fg = "#DFE7F1"
+bg = "#182D4F"
 
 [colors.ui."CommandLine.Prefix"]
-fg = "#CBD5E4"
-bg = "#112139"
+fg = "#DFE7F1"
+bg = "#182D4F"
 
 [colors.ui."CommandLine.Selected"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."CommandLine.UserScreen"]
-fg = "#CBD5E4"
-bg = "#112139"
+fg = "#DFE7F1"
+bg = "#182D4F"
 
 [colors.ui."Dialog.Box"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.Box.Title"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.Box.Title.Highlight"]
 fg = "#F5D377"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.Button"]
 fg = "#112139"
-bg = "#DEE8F1"
+bg = "#F0F5FA"
 
 [colors.ui."Dialog.Button.Highlight"]
-fg = "#612C4A"
-bg = "#CBD5E4"
+fg = "#784600"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.Button.Highlight.Selected"]
-fg = "#37244E"
-bg = "#73CDCF"
+fg = "#633A00"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Button.Selected"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Arrows"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Arrows.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Arrows.Selected"]
 fg = "#F5D377"
@@ -80,23 +80,23 @@ bg = "#112139"
 
 [colors.ui."Dialog.Combo.Box"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.GrayText"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.GrayText.Selected"]
-fg = "#CBD5E4"
+fg = "#DFE7F1"
 bg = "#112139"
 
 [colors.ui."Dialog.Combo.Highlight"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Highlight.Selected"]
 fg = "#F5D377"
@@ -104,7 +104,7 @@ bg = "#112139"
 
 [colors.ui."Dialog.Combo.Scrollbar"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Selected"]
 fg = "#4E6179"
@@ -112,7 +112,7 @@ bg = "#112139"
 
 [colors.ui."Dialog.Combo.Text"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Combo.Text.Selected"]
 fg = "#F5F9FF"
@@ -120,55 +120,55 @@ bg = "#112139"
 
 [colors.ui."Dialog.Combo.Title"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.DefaultButton"]
 fg = "#112139"
-bg = "#B4D3E5"
+bg = "#BBE1EC"
 
 [colors.ui."Dialog.DefaultButton.Highlight"]
-fg = "#612C4A"
-bg = "#CBD5E4"
+fg = "#784600"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.DefaultButton.Highlight.Selected"]
-fg = "#37244E"
-bg = "#73CDCF"
+fg = "#633A00"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.DefaultButton.Selected"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Disabled"]
 fg = "#4E6179"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.Edit"]
 fg = "#112139"
-bg = "#E6EDF6"
+bg = "#FBFCFE"
 
 [colors.ui."Dialog.Edit.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Edit.Selected"]
 fg = "#F5F9FF"
-bg = "#173A7B"
+bg = "#1A4489"
 
 [colors.ui."Dialog.Edit.Unchanged"]
 fg = "#2B4065"
-bg = "#E6EDF6"
+bg = "#FBFCFE"
 
 [colors.ui."Dialog.List"]
-fg = "#612C4A"
-bg = "#CBD5E4"
+fg = "#784600"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Arrows"]
 fg = "#F5D377"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Arrows.Disabled"]
 fg = "#4E6179"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Arrows.Selected"]
 fg = "#F5D377"
@@ -176,23 +176,23 @@ bg = "#112139"
 
 [colors.ui."Dialog.List.Box"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Disabled"]
 fg = "#4E6179"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.GrayText"]
 fg = "#4E6179"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.GrayText.Selected"]
-fg = "#CBD5E4"
+fg = "#DFE7F1"
 bg = "#112139"
 
 [colors.ui."Dialog.List.Highlight"]
-fg = "#F5D377"
-bg = "#CBD5E4"
+fg = "#784600"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Highlight.Selected"]
 fg = "#F5D377"
@@ -200,7 +200,7 @@ bg = "#112139"
 
 [colors.ui."Dialog.List.Scrollbar"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Selected"]
 fg = "#4E6179"
@@ -208,7 +208,7 @@ bg = "#112139"
 
 [colors.ui."Dialog.List.Text"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.List.Text.Selected"]
 fg = "#F5F9FF"
@@ -216,63 +216,63 @@ bg = "#112139"
 
 [colors.ui."Dialog.List.Title"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.OverflowArrow"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Dialog.Text"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."Dialog.Text.Highlight"]
-fg = "#F5D377"
-bg = "#CBD5E4"
+fg = "#784600"
+bg = "#DFE7F1"
 
 [colors.ui."Diff.Added"]
 fg = "#8CEAF4"
-bg = "#1D655B"
+bg = "#1F6B5C"
 
 [colors.ui."Diff.Changed"]
 fg = "#8CEAF4"
-bg = "#5E5B47"
+bg = "#66603C"
 
 [colors.ui."Diff.Changed.Inline"]
 fg = "#8CEAF4"
-bg = "#8D7327"
+bg = "#7D641D"
 
 [colors.ui."Diff.Removed"]
 fg = "#8CEAF4"
-bg = "#682E51"
+bg = "#6B2A4B"
 
 [colors.ui."Editor.Clock"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Editor.LineNumber"]
 fg = "#F5D377"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Editor.Scrollbar"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Editor.Status"]
 fg = "#112139"
-bg = "#A5BDDE"
+bg = "#BDD2EC"
 
 [colors.ui."Editor.Text"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Editor.Text.Selected"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."HMenu.Highlight"]
-fg = "#F5D377"
-bg = "#73CDCF"
+fg = "#633A00"
+bg = "#93DFE0"
 
 [colors.ui."HMenu.Highlight.Selected"]
 fg = "#F5D377"
@@ -280,7 +280,7 @@ bg = "#112139"
 
 [colors.ui."HMenu.Text"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."HMenu.Text.Selected"]
 fg = "#F5F9FF"
@@ -288,71 +288,71 @@ bg = "#112139"
 
 [colors.ui."Help.Box"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Help.Box.Title"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Help.Scrollbar"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Help.Text"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Help.Text.Highlight"]
 fg = "#1D345A"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Help.Topic"]
 fg = "#182F55"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Help.Topic.Selected"]
 fg = "#F5F9FF"
 bg = "#112139"
 
 [colors.ui."Keybar.Background"]
-fg = "#CBD5E4"
+fg = "#DFE7F1"
 bg = "#112139"
 
 [colors.ui."Keybar.Num"]
-fg = "#CBD5E4"
+fg = "#DFE7F1"
 bg = "#112139"
 
 [colors.ui."Keybar.Text"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Arrows"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Arrows.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Arrows.Selected"]
 fg = "#F5D377"
 bg = "#112139"
 
 [colors.ui."Menu.Box"]
-fg = "#F5F9FF"
-bg = "#73CDCF"
+fg = "#2A757D"
+bg = "#93DFE0"
 
 [colors.ui."Menu.GrayText"]
 fg = "#334968"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.GrayText.Selected"]
-fg = "#CBD5E4"
+fg = "#DFE7F1"
 bg = "#112139"
 
 [colors.ui."Menu.Highlight"]
-fg = "#F5D377"
-bg = "#73CDCF"
+fg = "#633A00"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Highlight.Selected"]
 fg = "#F5D377"
@@ -360,7 +360,7 @@ bg = "#112139"
 
 [colors.ui."Menu.Prefix"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Prefix.Selected"]
 fg = "#4E6179"
@@ -368,15 +368,15 @@ bg = "#112139"
 
 [colors.ui."Menu.Scrollbar"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Text"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Text.Disabled"]
 fg = "#2D4162"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Menu.Text.Selected"]
 fg = "#F5F9FF"
@@ -384,7 +384,7 @@ bg = "#112139"
 
 [colors.ui."Menu.Title"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Not.Used"]
 fg = "#112139"
@@ -392,19 +392,19 @@ bg = "#112139"
 
 [colors.ui."Panel.Box"]
 fg = "#81BADB"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Panel.DragText"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Panel.Info.Selected"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Panel.Info.Total"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Panel.ScreensNumber"]
 fg = "#8CEAF4"
@@ -412,19 +412,19 @@ bg = "#112139"
 
 [colors.ui."Panel.Scrollbar"]
 fg = "#8AC3D8"
-bg = "#1C3B72"
+bg = "#153A78"
 
 [colors.ui."Panel.Text.Highlight"]
-fg = "#CBD5E4"
-bg = "#13347B"
+fg = "#DFE7F1"
+bg = "#1A4489"
 
 [colors.ui."Panel.Text.Info"]
 fg = "#F5D377"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Panel.Title"]
 fg = "#8CEAF4"
-bg = "#182E61"
+bg = "#15366E"
 
 [colors.ui."Panel.Title.Column"]
 fg = "#BDECF6"
@@ -432,71 +432,71 @@ bg = "#183266"
 
 [colors.ui."Panel.Title.Selected"]
 fg = "#14294B"
-bg = "#9ADDE4"
+bg = "#B8EDF1"
 
 [colors.ui."Viewer.Arrows"]
 fg = "#F5D377"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Viewer.Clock"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."Viewer.Scrollbar"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Viewer.Status"]
 fg = "#112139"
-bg = "#A5BDDE"
+bg = "#BDD2EC"
 
 [colors.ui."Viewer.Text"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.ui."Viewer.Text.Selected"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Box"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Box.Title"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Box.Title.Highlight"]
 fg = "#F5D377"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Button"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Button.Highlight"]
 fg = "#F5D377"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Button.Highlight.Selected"]
-fg = "#802B36"
-bg = "#CBD5E4"
+fg = "#98323E"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.Button.Selected"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.Combo"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Arrows"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Arrows.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Arrows.Selected"]
 fg = "#F5D377"
@@ -504,23 +504,23 @@ bg = "#112139"
 
 [colors.ui."WarnDialog.Combo.Box"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.GrayText"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.GrayText.Selected"]
-fg = "#CBD5E4"
+fg = "#DFE7F1"
 bg = "#112139"
 
 [colors.ui."WarnDialog.Combo.Highlight"]
 fg = "#F5D377"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Highlight.Selected"]
 fg = "#F5D377"
@@ -528,7 +528,7 @@ bg = "#112139"
 
 [colors.ui."WarnDialog.Combo.Scrollbar"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Selected"]
 fg = "#4E6179"
@@ -536,7 +536,7 @@ bg = "#112139"
 
 [colors.ui."WarnDialog.Combo.Text"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Combo.Text.Selected"]
 fg = "#F5F9FF"
@@ -544,167 +544,167 @@ bg = "#112139"
 
 [colors.ui."WarnDialog.Combo.Title"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.DefaultButton"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.DefaultButton.Highlight"]
 fg = "#F5D377"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.DefaultButton.Highlight.Selected"]
-fg = "#802B36"
-bg = "#CBD5E4"
+fg = "#98323E"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.DefaultButton.Selected"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.Disabled"]
-fg = "#4E6179"
-bg = "#802B36"
+fg = "#F0C8CC"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Edit"]
 fg = "#112139"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Edit.Disabled"]
 fg = "#4E6179"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Edit.Selected"]
 fg = "#F5F9FF"
 bg = "#112139"
 
 [colors.ui."WarnDialog.Edit.Unchanged"]
-fg = "#CBD5E4"
-bg = "#73CDCF"
+fg = "#DFE7F1"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.List"]
 fg = "#112139"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Arrows"]
 fg = "#F5D377"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Arrows.Disabled"]
 fg = "#4E6179"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Arrows.Selected"]
 fg = "#F5D377"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.List.Box"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Disabled"]
 fg = "#4E6179"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.GrayText"]
 fg = "#4E6179"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.GrayText.Selected"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.List.Highlight"]
 fg = "#F5D377"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Highlight.Selected"]
 fg = "#F5D377"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.List.Scrollbar"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Selected"]
-fg = "#612C4A"
-bg = "#CBD5E4"
+fg = "#784600"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.List.Text"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.List.Text.Selected"]
 fg = "#112139"
-bg = "#CBD5E4"
+bg = "#DFE7F1"
 
 [colors.ui."WarnDialog.List.Title"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.OverflowArrow"]
 fg = "#F5F9FF"
-bg = "#73CDCF"
+bg = "#93DFE0"
 
 [colors.ui."WarnDialog.Text"]
 fg = "#F5F9FF"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.ui."WarnDialog.Text.Highlight"]
 fg = "#F5D377"
-bg = "#802B36"
+bg = "#98323E"
 
 [colors.syntax."Syntax.Comment"]
 fg = "#ACB7D4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Keyword"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.String"]
 fg = "#ABEBA3"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Number"]
 fg = "#FFBE9C"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Type"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Function"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Identifier"]
 fg = "#D8F4FC"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Operator"]
 fg = "#8CEAF4"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Constant"]
 fg = "#F9B8ED"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Directive"]
 fg = "#ADCAFF"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Attribute"]
 fg = "#DCC3A9"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.Error"]
 fg = "#FF9B9B"
-bg = "#13347B"
+bg = "#1A4489"
 
 [colors.syntax."Syntax.PairMatch"]
 fg = "#D8F4FC"
-bg = "#234480"
+bg = "#2A559C"
 
 [[highlights.rules]]
 name = "Default"
@@ -720,11 +720,11 @@ indent = 0
 mark_inherit = true
 mark_add = false
 normal_fg = "#D8F4FC"
-normal_bg = "#13347B"
+normal_bg = "#1A4489"
 selected_fg = "#FFE190"
-selected_bg = "#234480"
+selected_bg = "#2A559C"
 cursor_fg = "#112139"
-cursor_bg = "#A3E5EA"
+cursor_bg = "#BDF1F4"
 selected_cursor_fg = "#4A2C0D"
 selected_cursor_bg = "#FFE3A0"
 

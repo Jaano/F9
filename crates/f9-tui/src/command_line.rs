@@ -149,7 +149,7 @@ impl CommandLineState {
         let mut start = 0;
         let mut x = rect.x;
         if width(cells) > max_width {
-            while start < cells.len() && width(&cells[start..]) > max_width.saturating_sub(3) {
+            while start < cells.len() && width(&cells[start..]) > max_width.saturating_sub(1) {
                 start += 1;
             }
             x = put_str_clipped(
@@ -157,7 +157,7 @@ impl CommandLineState {
                 rect,
                 x,
                 rect.y,
-                "...",
+                "…",
                 palette.command_line.fg,
                 palette.command_line.bg,
                 0,
@@ -756,10 +756,10 @@ mod tests {
         let long: Vec<PromptCell> = prompt.iter().cycle().take(30).copied().collect();
         cmd.set_shell_prompt(Some(&long));
         assert_eq!(cmd.render(&mut grid, 1, &palette), Some((20, 1)));
-        assert!(row_text(&grid).starts_with("..."));
+        assert!(row_text(&grid).starts_with("…"));
         assert!(cmd.set_shell_prompt(None));
         cmd.set_prompt_format("$r> ", identity);
         cmd.render(&mut grid, 1, &palette);
-        assert!(row_text(&grid).starts_with("...ice/Projects/f9> "));
+        assert!(row_text(&grid).starts_with("…alice/Projects/f9> "));
     }
 }

@@ -73,9 +73,9 @@ struct F9SettingsRootView: View {
 
     @State private var draftSettings: AppSettingsDTO
     @State private var draftAssociations: AssociationsFileDTO
-    @State private var draftTheme: ThemeSpecDTO
-    @State private var selectedThemeName: String
-    @State private var sourceThemeName: String
+    /// The themes loaded since the last commit or revert; the one of `editedSlot` is on screen.
+    @State private var themeDrafts: [ThemeSlotDTO: ThemeDraftDTO]
+    @State private var editedSlot: ThemeSlotDTO
     @State private var selectedAssociationIndex: Int?
     @State private var selectedHighlightIndex: Int?
     @State private var highlightEditState: HighlightRuleState = .normal
@@ -95,9 +95,10 @@ struct F9SettingsRootView: View {
         let snap = bridge.snapshot!
         self._draftSettings = State(initialValue: snap.settings)
         self._draftAssociations = State(initialValue: snap.associations)
-        self._draftTheme = State(initialValue: snap.active_theme)
-        self._selectedThemeName = State(initialValue: snap.active_theme.manifest.name)
-        self._sourceThemeName = State(initialValue: snap.theme_source)
+        self._themeDrafts = State(initialValue: [
+            snap.theme_slot: ThemeDraftDTO(theme: snap.active_theme, source_name: snap.theme_source)
+        ])
+        self._editedSlot = State(initialValue: snap.theme_slot)
         self._selectedHighlightIndex = State(initialValue: snap.active_theme.highlights.rules.isEmpty ? nil : 0)
     }
 
@@ -176,14 +177,14 @@ struct F9SettingsRootView: View {
                 bridge.reload(includeThemes: true)
             }
         }
-        .alert("Save Customized Theme Bundle", isPresented: $showSaveAsAlert) {
+        .alert("Save Custom Theme", isPresented: $showSaveAsAlert) {
             TextField("Theme Name", text: $customSaveName)
             Button("Save") {
                 saveCustomTheme(named: customSaveName)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Atomically saves the merged single-file theme (<Theme Name>.toml) into your F9 user themes directory.")
+            Text("The theme is saved as <Theme Name>.toml in your F9 themes folder.")
         }
     }
 
@@ -456,24 +457,37 @@ struct F9SettingsRootView: View {
 
     private var themesTab: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Picker("Theme:", selection: $selectedThemeName) {
-                    ForEach(bridge.snapshot?.themes ?? []) { summary in
-                        Text(summary.is_user_theme && summary.name != "User Custom" ? "\(summary.name) (User)" : summary.name)
-                            .tag(summary.name)
+            Toggle("Change theme with the macOS light and dark appearance", isOn: Binding(
+                get: { draftSettings.interface.theme_follows_system },
+                set: { follows in
+                    let current: ThemeSlotDTO = NSApplication.shared.isDarkAppearance ? .dark : .light
+                    if editTheme(for: follows ? current : .always) {
+                        draftSettings.interface.theme_follows_system = follows
                     }
                 }
-                .frame(width: 260)
-                .onChange(of: selectedThemeName) { _, newName in
-                    guard newName != draftTheme.manifest.name else { return }
-                    if let loaded = bridge.loadTheme(name: newName) {
-                        draftTheme = loaded
-                        sourceThemeName = newName == "User Custom" ? (bridge.snapshot?.theme_source ?? newName) : newName
-                        draftSettings.interface.theme = newName
-                        selectedHighlightIndex = loaded.highlights.rules.isEmpty ? nil : 0
-                        triggerLivePreview()
-                        themeBanner = "Previewing '\(newName)'"
+            ))
+            .toggleStyle(.switch)
+
+            if draftSettings.interface.theme_follows_system {
+                HStack(spacing: 20) {
+                    themePicker("Light mode:", slot: .light)
+                    themePicker("Dark mode:", slot: .dark)
+                }
+            }
+
+            HStack(spacing: 10) {
+                if draftSettings.interface.theme_follows_system {
+                    Picker("Edit:", selection: Binding(
+                        get: { editedSlot },
+                        set: { slot in _ = editTheme(for: slot) }
+                    )) {
+                        Text("Light").tag(ThemeSlotDTO.light)
+                        Text("Dark").tag(ThemeSlotDTO.dark)
                     }
+                    .pickerStyle(.segmented)
+                    .frame(width: 180)
+                } else {
+                    themePicker("Theme:", slot: .always)
                 }
 
                 Spacer()
@@ -561,6 +575,32 @@ struct F9SettingsRootView: View {
             }
         }
         .padding(14)
+    }
+
+    private func themePicker(_ title: String, slot: ThemeSlotDTO) -> some View {
+        Picker(title, selection: Binding(
+            get: { draftSettings.interface[themeFor: slot] },
+            set: { name in chooseTheme(name, for: slot) }
+        )) {
+            ForEach(themeChoices(for: slot), id: \.name) { choice in
+                Text(choice.label).tag(choice.name)
+            }
+        }
+        .frame(width: 260)
+    }
+
+    /// The catalog, with the slot's saved and chosen themes even when it does not list them.
+    private func themeChoices(for slot: ThemeSlotDTO) -> [(name: String, label: String)] {
+        var choices = (bridge.snapshot?.themes ?? []).map { summary in
+            (name: summary.name,
+             label: summary.is_user_theme && summary.name != "User Custom" ? "\(summary.name) (User)" : summary.name)
+        }
+        for name in [bridge.snapshot?.settings.interface[themeFor: slot], draftSettings.interface[themeFor: slot]] {
+            if let name, !choices.contains(where: { $0.name == name }) {
+                choices.append((name: name, label: name))
+            }
+        }
+        return choices
     }
 
     private func liveChromeToggle(_ label: String, keyPath: WritableKeyPath<ThemeChromeSpecDTO, Bool>) -> some View {
@@ -777,7 +817,7 @@ struct F9SettingsRootView: View {
         .alert("Reset Files Highlighting?", isPresented: $showResetHighlightsAlert) {
             Button("Reset", role: .destructive) {
                 if let defaults = bridge.loadTheme(name: sourceThemeName) ?? bridge.loadTheme(name: "F9 Classic") {
-                    draftTheme.highlights = defaults.highlights
+                    draftTheme.highlights = defaults.theme.highlights
                     selectedHighlightIndex = draftTheme.highlights.rules.isEmpty ? nil : 0
                     triggerLivePreview()
                     themeBanner = "Restored default file highlighting rules"
@@ -1138,8 +1178,51 @@ struct F9SettingsRootView: View {
         triggerLivePreview()
     }
 
+    private var editedDraft: ThemeDraftDTO {
+        get {
+            themeDrafts[editedSlot]
+                ?? ThemeDraftDTO(theme: bridge.snapshot!.active_theme, source_name: bridge.snapshot!.theme_source)
+        }
+        nonmutating set { themeDrafts[editedSlot] = newValue }
+    }
+
+    private var draftTheme: ThemeSpecDTO {
+        get { editedDraft.theme }
+        nonmutating set { editedDraft.theme = newValue }
+    }
+
+    private var sourceThemeName: String { editedDraft.source_name }
+
+    private var selectedThemeName: String { draftSettings.interface[themeFor: editedSlot] }
+
     private func triggerLivePreview() {
-        _ = bridge.previewTheme(draftTheme)
+        _ = bridge.previewTheme(draftTheme, for: editedSlot)
+    }
+
+    private func chooseTheme(_ name: String, for slot: ThemeSlotDTO) {
+        guard name != draftSettings.interface[themeFor: slot],
+              let loaded = bridge.loadTheme(name: name, for: slot) else { return }
+        themeDrafts[slot] = loaded
+        draftSettings.interface[themeFor: slot] = name
+        _ = editTheme(for: slot)
+    }
+
+    /// Shows the slot's theme in the console and in the editor below, with its unsaved changes.
+    private func editTheme(for slot: ThemeSlotDTO) -> Bool {
+        if themeDrafts[slot] == nil {
+            guard let loaded = bridge.loadTheme(name: draftSettings.interface[themeFor: slot], for: slot)
+                    ?? bridge.loadTheme(name: "F9 Classic", for: slot) else {
+                themeBanner = "Could not load '\(draftSettings.interface[themeFor: slot])'"
+                return false
+            }
+            themeDrafts[slot] = loaded
+            draftSettings.interface[themeFor: slot] = loaded.theme.manifest.name
+        }
+        editedSlot = slot
+        selectedHighlightIndex = draftTheme.highlights.rules.isEmpty ? nil : 0
+        triggerLivePreview()
+        themeBanner = "Previewing '\(selectedThemeName)'"
+        return true
     }
 
     private func saveCustomTheme(named name: String) {
@@ -1147,9 +1230,10 @@ struct F9SettingsRootView: View {
         guard !trimmed.isEmpty else { return }
         var exported = draftTheme
         exported.manifest.name = trimmed
-        if bridge.saveUserTheme(exported, sourceThemeName: selectedThemeName) {
-            showCommittedTheme()
-            themeBanner = "Saved user theme '\(trimmed)'"
+        if bridge.saveUserTheme(exported, for: editedSlot, sourceThemeName: selectedThemeName) {
+            editedDraft = ThemeDraftDTO(theme: exported, source_name: trimmed)
+            draftSettings.interface[themeFor: editedSlot] = trimmed
+            saveActiveTheme()
         } else {
             themeBanner = "Failed to save theme '\(trimmed)'"
         }
@@ -1157,30 +1241,27 @@ struct F9SettingsRootView: View {
 
     private func showCommittedTheme() {
         guard let snap = bridge.snapshot else { return }
-        draftTheme = snap.active_theme
-        selectedThemeName = snap.active_theme.manifest.name
-        sourceThemeName = snap.theme_source
+        themeDrafts = [
+            snap.theme_slot: ThemeDraftDTO(theme: snap.active_theme, source_name: snap.theme_source)
+        ]
+        editedSlot = snap.theme_slot
         selectedHighlightIndex = snap.active_theme.highlights.rules.isEmpty ? nil : 0
-        draftSettings.interface.theme = snap.settings.interface.theme
-        draftSettings.interface.console_font_name = snap.settings.interface.console_font_name
-        draftSettings.interface.console_font_size = snap.settings.interface.console_font_size
+        draftSettings.interface.copyAppearance(from: snap.settings.interface)
     }
 
     private func saveActiveTheme() {
         guard var settings = bridge.snapshot?.settings else { return }
-        settings.interface.theme = selectedThemeName
-        settings.interface.console_font_name = draftSettings.interface.console_font_name
-        settings.interface.console_font_size = draftSettings.interface.console_font_size
+        settings.interface.copyAppearance(from: draftSettings.interface)
+        let slot = editedSlot
         if bridge.commitSettings(settings) {
             showCommittedTheme()
-            themeBanner = "Saved '\(selectedThemeName)'"
+            themeBanner = "Saved '\(draftSettings.interface[themeFor: slot])'"
         } else {
             themeBanner = bridge.statusMessage
         }
     }
 
     private func commitAll() -> Bool {
-        draftSettings.interface.theme = selectedThemeName
         guard bridge.commitSettings(draftSettings) else {
             themeBanner = bridge.statusMessage
             return false
@@ -1284,7 +1365,7 @@ private struct HighlightAttrSpec: Identifiable {
 }
 
 private let kHighlightAttrSpecs: [HighlightAttrSpec] = [
-    HighlightAttrSpec(id: 0x0000_0010, label: "Directory"),
+    HighlightAttrSpec(id: 0x0000_0010, label: "Folder"),
     HighlightAttrSpec(id: 0x0000_0002, label: "Hidden"),
     HighlightAttrSpec(id: 0x0000_0004, label: "System"),
     HighlightAttrSpec(id: 0x0000_0001, label: "Read-only"),
